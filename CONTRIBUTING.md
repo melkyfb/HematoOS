@@ -13,6 +13,8 @@ English is the default for all project-owned development artifacts:
 
 Use clear technical English, preserving normative terms such as MUST/SHOULD/MAY where applicable. Use the same meaning and terminology across HematoOS, Milo, and their contracts. Do not translate existing stable API identifiers, paths, protocol keys, diagnostic codes, requirement IDs, or command aliases as part of unrelated work.
 
+HemoShell's canonical grammar, command verbs and subcommands, option names, operation/capability identifiers, and default volume examples are English. Portuguese or other localized aliases are optional input/display translations, never the canonical grammar. See [HemoShell](docs/06-shell-connect-desktop.md).
+
 English development standards do not prevent internationalization: user-entered text, localized interface resources, multilingual/Unicode fixtures, expected output for localization tests, references, proper names, and third-party licensed material may use their original language. User-selected language takes precedence in user-facing experiences. Preserve technical validity and attribution. Historical commits and external reports are not rewritten.
 
 ## Review checklist

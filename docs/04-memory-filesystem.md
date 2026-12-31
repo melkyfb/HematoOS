@@ -8,14 +8,14 @@ Each Artifact has a stable object_id, volume UUID, version, current path, hash, 
 
 ## Named volumes
 
-English examples: `vol://System/Apps/Editor`, `vol://Personal/Documents`, `vol://Work/Projects`. Localized volume/path aliases are allowed; for example, `vol://Sistema/Apps/Editor`, `vol://Pessoal/Documentos`, `vol://Trabalho/Projetos`.
+Canonical English default examples: `vol://System/Apps/Editor`, `vol://Personal/Documents`, `vol://Work/Projects`. Optional localized volume/path aliases are allowed; for example, `vol://Sistema/Apps/Editor`, `vol://Pessoal/Documentos`, `vol://Trabalho/Projetos`.
 
 The visible alias resolves to a volume UUID per session/principal. It is not an internet URL, it is not a global security identifier, and it does not grant access. For durable references, use volume UUID + object_id + version. Relative paths respect the capability root and current directory. Do not allow escape via `..`, links, aliases, case-folding, or TOCTOU. Validate UTF-8 NFC components, byte limits, no NUL, /, or :; preserve case sensitivity initially; pin the Unicode version according to the specification. HemoShell may translate foreign syntax without changing security semantics.
 
 ## HemoMemory: data
 
 - ArtifactRef, Version, Project, PersonRef, Event, ConversationRef, TaskRef, Source, AccessGrant, RetentionRule.
-- Relationships: created-in, belongs-to, version-of, mentioned-in, related-to, sent-in.
+- Canonical relationship names (proposed): `created-in`, `belongs-to`, `version-of`, `mentioned-in`, `related-to`, `sent-in`. A localized display label must not change the semantic identifier.
 - Each piece of evidence stores source, time, version, confidence, classification, and permission.
 - Hybrid search: ACL filtering before retrieval, lexical + metadata + semantic search, reranking; no result from an unauthorized user/volume.
 - Resolve "yesterday" using the user's time zone, "latest version" using the confirmed revision, and "that document" using evidence. Ask when relevant ambiguity exists.
@@ -65,5 +65,5 @@ Validate both superblocks, the journal, and checksums; apply only committed tran
 - Implement a B-Tree and WAL library in Blood against a simulated block device, using synthetic data images.
 - Property tests and comparison with an in-memory map/directory model.
 - Inject failures at every write/flush/checkpoint, restart, and verify: acknowledged transactions survive, incomplete transactions are not published, and no reference points to free space.
-- Maintain `format`, `check`, `recover`, `export`, and `snapshot` operations (localized names may be provided, such as `formatar`, `verificar`, `recuperar`, and `exportar`) only after a specific contract is defined; destructive operations require an explicit object, backup, and confirmation.
+- Maintain `format`, `check`, `recover`, `export`, and `snapshot` operations only after a specific contract is defined. The proposed canonical English HemoShell commands are `volume format`, `volume check`, `volume recover`, `volume export`, and `volume snapshot`; localized aliases such as `formatar`, `verificar`, `recuperar`, and `exportar` are optional and never canonical. Destructive operations require an explicit object, backup, and confirmation. See [HemoShell](06-shell-connect-desktop.md) for the language and translation policy.
 - Integrate into the kernel only after VirtIO-blk devices and IPC are reliable.

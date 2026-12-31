@@ -56,6 +56,6 @@ There are currently no build or installation commands: the documented gates must
 
 ## Contribution language
 
-English is the default language for this repository and its development workflow. See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). The future product must still support user-selected languages, localized content, and international input.
+English is the default language for this repository, its development workflow, and the proposed canonical HemoShell syntax (verbs, subcommands, option names, technical diagnostics, and default volume examples). See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). The future product must still support user-selected languages, localized content, and international input.
 
 **License for original code:** pending the maintainer's decision; the fact that the repository is public does not automatically grant a redistribution license. The upstream Blood MIT license does not determine HematoOS's license.

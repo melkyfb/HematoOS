@@ -32,6 +32,7 @@ RF01–07/09–10/14–15: H0–H5. RF08: G3; RF11: G0–G2; RF12: G5; RF13: G6.
 |---|---|
 | Temporal reference | "Yesterday's document" returns the correct version_id, date, source, and time zone |
 | Ambiguity | Requests a choice; no premature sending/modification |
+| English-first HemoShell | Canonical English commands, subcommands, options, help, and operation IDs; optional localized aliases share the same typed AST and authorization; all [shell acceptance scenarios](06-shell-connect-desktop.md#acceptance-requirements-for-english-first-shell-behavior) pass when implemented |
 | Access denied | Another principal's private artifact and embedding never reach the model |
 | Approval | Changing contact/file after approval blocks execution |
 | Restart/timeout | Reconcile transaction; do not repeat external effect |

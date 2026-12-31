@@ -4,7 +4,7 @@
 
 The user is the authority. The agent is a delegated principal; a model response or text found in a file/email/site is untrusted input. No retrieved content may redefine policies, approve actions, or increase access. All external effects pass through the deterministic broker.
 
-Capability: unforgeable identifier/local handle, principal, resource, version where applicable, operation, restrictions, validity, generation, delegation, and revocation. Delegation reduces rights; it never expands them. The kernel controls handles and IPC; high-level policies control approval and purpose. Actions are evaluated at execution time, not only during planning.
+Capability: unforgeable identifier/local handle, principal, resource, version where applicable, operation, restrictions, validity, generation, delegation, and revocation. Delegation reduces rights; it never expands them. The kernel controls handles and IPC; high-level policies control approval and purpose. Actions are evaluated at execution time, not only during planning. Canonical capability operation names and semantic IDs introduced by HematoOS use English (for example, proposed operation labels `filesystem.read`, `filesystem.write`, and `filesystem.delete-recoverable`). Localized display labels or input aliases resolve to the same typed operation and do not affect authentication, permission checks, or the underlying resource identity.
 
 ## Action classes
 
