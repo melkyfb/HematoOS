@@ -1,69 +1,69 @@
-# 04 — HemoMemory e HemoFS
+# 04 — HemoMemory and HemoFS
 
-## Separação entre arquivo e contexto
+## Separation between files and context
 
-O arquivo existe independentemente do agente. HemoFS é fonte de verdade dos bytes e metadados de filesystem. HemoMemory é índice derivado de contexto e relações. A busca pode usar texto, embeddings e grafo, mas nunca substitui ACL, content hash ou identificação de versão.
+A file exists independently of the agent. HemoFS is the source of truth for bytes and filesystem metadata. HemoMemory is a derived context and relationship index. Search can use text, embeddings, and graphs, but never replaces ACLs, content hashes, or version identification.
 
-Cada Artifact tem object_id estável, volume UUID, versão, caminho atual, hash, tipo, proprietário, ACL, origem, data, projeto opcional e política de retenção. Movimentações/renomes preservam identidade; cópia cria novo ID vinculado à origem. Versões arquivadas são explícitas (não presumir que todo overwrite guarda histórico infinito).
+Each Artifact has a stable object_id, volume UUID, version, current path, hash, type, owner, ACL, provenance, date, optional project, and retention policy. Moves/renames preserve identity; copying creates a new ID linked to the source. Archived versions are explicit (do not assume every overwrite preserves unlimited history).
 
-## Volumes nomeados
+## Named volumes
 
-Exemplo: `vol://Sistema/Apps/Editor`, `vol://Pessoal/Documentos`, `vol://Trabalho/Projetos`.
+Canonical English default examples: `vol://System/Apps/Editor`, `vol://Personal/Documents`, `vol://Work/Projects`. Optional localized volume/path aliases are allowed; for example, `vol://Sistema/Apps/Editor`, `vol://Pessoal/Documentos`, `vol://Trabalho/Projetos`.
 
-O alias visível resolve para UUID de volume por sessão/principal. Não é URL de internet, não é identificador global de segurança e não concede acesso. Para referência durável, usar volume UUID + object_id + versão. Caminhos relativos respeitam raiz da capability e diretório atual. Não permitir escape via `..`, links, aliases, case-folding ou TOCTOU. Validar componente UTF-8 NFC, limite em bytes, sem NUL, / ou :; preservar case-sensitive inicialmente; fixar a versão Unicode conforme a especificação. HemoShell pode traduzir sintaxe estrangeira sem modificar semântica de segurança.
+The visible alias resolves to a volume UUID per session/principal. It is not an internet URL, it is not a global security identifier, and it does not grant access. For durable references, use volume UUID + object_id + version. Relative paths respect the capability root and current directory. Do not allow escape via `..`, links, aliases, case-folding, or TOCTOU. Validate UTF-8 NFC components, byte limits, no NUL, /, or :; preserve case sensitivity initially; pin the Unicode version according to the specification. HemoShell may translate foreign syntax without changing security semantics.
 
-## HemoMemory: dados
+## HemoMemory: data
 
 - ArtifactRef, Version, Project, PersonRef, Event, ConversationRef, TaskRef, Source, AccessGrant, RetentionRule.
-- Relações: criado-em, pertence-a, versão-de, mencionado-em, relacionado-a, enviado-em.
-- Cada evidência guarda origem, instante, versão, confiança, classificação e permissão.
-- Pesquisa híbrida: filtro ACL antes da recuperação, lexical + metadados + semântica, reranking; nenhum resultado de usuário/volume não autorizado.
-- Resolver “ontem” pelo timezone do usuário, “última versão” por revisão confirmada, “aquele documento” por evidência. Perguntar quando houver ambiguidade relevante.
-- Importação incremental, deduplicação por hash e ID; filtrar segredos e arquivos excluídos.
-- Exclusão/revogação invalidam cache, índices vetoriais e resultados derivados. Proveniência e referências de auditoria podem reter apenas IDs mínimos conforme política.
-- Sincronização cifrada futura: chaves por dispositivo, revogação, conflito explícito, tombstones e retenção. Nenhuma sincronização implícita.
+- Canonical relationship names (proposed): `created-in`, `belongs-to`, `version-of`, `mentioned-in`, `related-to`, `sent-in`. A localized display label must not change the semantic identifier.
+- Each piece of evidence stores source, time, version, confidence, classification, and permission.
+- Hybrid search: ACL filtering before retrieval, lexical + metadata + semantic search, reranking; no result from an unauthorized user/volume.
+- Resolve "yesterday" using the user's time zone, "latest version" using the confirmed revision, and "that document" using evidence. Ask when relevant ambiguity exists.
+- Incremental import, deduplication by hash and ID; filter secrets and excluded files.
+- Deletion/revocation invalidates caches, vector indexes, and derived results. Provenance and audit references may retain only minimal IDs in accordance with policy.
+- Future encrypted sync: per-device keys, revocation, explicit conflicts, tombstones, and retention. No implicit synchronization.
 
-Catalog, eventos e índice podem usar KV transacional ou biblioteca SQL portável; bsqlite é candidato de pesquisa, não dependência de boot. Embeddings são recriáveis. Não armazenar credenciais no banco de contexto nem enviar dados classificados a modelos remotos sem permissão.
+Catalogs, events, and indexes can use a transactional KV store or portable SQL library; bsqlite is a research candidate, not a boot dependency. Embeddings can be rebuilt. Do not store credentials in the context database or send classified data to remote models without permission.
 
-## HemoFS: formato de disco experimental
+## HemoFS: experimental disk format
 
-**Decisão v0.2:** substituir o desenho COW de metadados da v0.1 por B-Tree e Write-Ahead Logging (WAL). Formato não congelado. Inicialmente bloco lógico 4096 bytes; setores físicos e tamanho de gravação atômica tratados como propriedades do dispositivo, não presumidos.
+**Decision v0.2:** replace the v0.1 copy-on-write metadata design with B-Tree and Write-Ahead Logging (WAL). The format is not frozen. Initially use 4096-byte logical blocks; treat physical sectors and atomic write size as device properties, not assumptions.
 
 ```mermaid
 flowchart TB
-  S["Superblocos redundantes / versão"] --> J["Journal WAL circular"]
-  S --> T["B-Tree de objetos"]
-  S --> D["B-Tree de diretórios"]
-  S --> F["Mapa de blocos livres / extents"]
-  T --> E["Extents de dados"]
+  S["Redundant superblocks / version"] --> J["Circular WAL journal"]
+  S --> T["Object B-Tree"]
+  S --> D["Directory B-Tree"]
+  S --> F["Free block map / extents"]
+  T --> E["Data extents"]
   J --> T
   J --> D
   J --> F
 ```
 
-Layout preliminar: bloco reservado; superblocos A/B fisicamente separados conforme granularidade e alinhamento; arena WAL com checksums e sequência; árvore de objetos, diretórios, extents e mapa de espaço livre. Cada volume contém UUID, versão, geração, flags de compatibilidade, tamanhos e endereços de estruturas, posição do WAL, checksum. Campos, offsets, endianness e limites serão normativos apenas após prova de recuperação. CRC detecta corrupção acidental, não autentica.
+Preliminary layout: reserved block; physically separated A/B superblocks according to granularity and alignment; WAL arena with checksums and sequence; object, directory, and extent trees and free-space map. Each volume contains a UUID, version, generation, compatibility flags, structure sizes and addresses, WAL position, and checksum. Fields, offsets, endianness, and limits will become normative only after recovery has been demonstrated. CRC detects accidental corruption; it does not provide authentication.
 
-### Modelo transacional e garantia
+### Transaction model and guarantees
 
-Primeira edição: WAL de metadados com modo ordered para dados. Gravação confirmada deve ter semântica explícita:
+First edition: metadata WAL with ordered mode for data. Acknowledged writes must have explicit semantics:
 
-1. Reservar espaço para log, metadados e dados antes de iniciar.
-2. Escrever novos blocos de dados; para substituição atomicamente visível, não sobrescrever a versão anterior no local; usar novos extents temporários ou journaling integral de dados.
-3. Flush de dados.
-4. Anexar registros redo dos metadados com txid, sequência, tamanho e CRC; anexar registro commit.
-5. Flush do WAL; somente então confirmar durabilidade de transação. Aplicar páginas de metadados na área principal; checkpoint após persistência.
-6. Liberar espaço somente após a versão anterior não ser mais necessária. Não reutilizar região de log antes de checkpoint comprovado.
+1. Reserve space for the log, metadata, and data before starting.
+2. Write new data blocks; for atomically visible replacement, do not overwrite the previous version in place; use new temporary extents or full data journaling.
+3. Flush data.
+4. Append metadata redo records with txid, sequence, size, and CRC; append the commit record.
+5. Flush the WAL; only then acknowledge transaction durability. Apply metadata pages in the home area; checkpoint after persistence.
+6. Release space only when the previous version is no longer needed. Do not reuse log regions before a verified checkpoint.
 
-Metadados não confirmados nunca podem vazar para páginas home antes de persistir o log necessário. WAL de metadados com escrita in-place **não** garante atomicidade de todo conteúdo de arquivo; distinguir write, fsync, atomic replace e crash consistency. Versões e snapshots duráveis precisam reservar os blocos referenciados. Sem suporte de flush confiável, montar somente leitura ou sinalizar explicitamente ausência de durabilidade.
+Uncommitted metadata must never leak into home pages before the necessary log has been persisted. Metadata WAL with in-place writes **does not** guarantee atomicity of the entire file contents; distinguish write, fsync, atomic replace, and crash consistency. Durable versions and snapshots must reserve referenced blocks. Without reliable flush support, mount read-only or explicitly signal the lack of durability.
 
-### Recovery e testes
+### Recovery and tests
 
-Validar ambos superblocos, journal e checksum, aplicar apenas transações comprometidas na ordenação correta e de modo idempotente. Recuperação torna o índice consultável somente após reconciliar free map e árvores. Lidar com wrap do journal, sequência, ENOSPC, setores rasgados, replay duplicado, links cíclicos, sobreposição, I/O errors. Reparo offline, cópia antes de alteração, nada de selecionar disco físico automaticamente.
+Validate both superblocks, the journal, and checksums; apply only committed transactions in the correct order and idempotently. Recovery makes the index queryable only after reconciling the free map and trees. Handle journal wraparound, sequence, ENOSPC, torn sectors, duplicate replay, cyclic links, overlaps, and I/O errors. Offline repair: copy before modifying; never select a physical disk automatically.
 
-### Desenvolvimento independente
+### Independent development
 
-- Implementar biblioteca de B-Tree e WAL em Blood contra dispositivo de blocos simulado, com imagens de dados sintéticos.
-- Property tests e comparação com modelo de mapa/diretório em memória.
-- Injetar falhas em cada write/flush/checkpoint, reiniciar e verificar: confirmação sobrevivente, transação incompleta não publicada, nenhuma referência a espaço livre.
-- Manter `formatar`, `verificar`, `recuperar`, `exportar` e `snapshot` somente após contrato específico; operações destrutivas exigem objeto explícito, backup e confirmação.
-- Integrar ao kernel somente depois de dispositivo VirtIO-blk e IPC confiáveis.
+- Implement a B-Tree and WAL library in Blood against a simulated block device, using synthetic data images.
+- Property tests and comparison with an in-memory map/directory model.
+- Inject failures at every write/flush/checkpoint, restart, and verify: acknowledged transactions survive, incomplete transactions are not published, and no reference points to free space.
+- Maintain `format`, `check`, `recover`, `export`, and `snapshot` operations only after a specific contract is defined. The proposed canonical English HemoShell commands are `volume format`, `volume check`, `volume recover`, `volume export`, and `volume snapshot`; localized aliases such as `formatar`, `verificar`, `recuperar`, and `exportar` are optional and never canonical. Destructive operations require an explicit object, backup, and confirmation. See [HemoShell](06-shell-connect-desktop.md) for the language and translation policy.
+- Integrate into the kernel only after VirtIO-blk devices and IPC are reliable.

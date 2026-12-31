@@ -1,18 +1,18 @@
-# Registro de decisões arquiteturais
+# Architecture decision records
 
-Status: **baseline de proposta v0.2**. Decisões de visão e nomenclatura refletem a direção definida; implementação, escolhas normativas e exceções ainda requerem evidência/revisão.
+Status: **v0.2 proposal baseline**. Vision and naming decisions reflect the defined direction; implementation, normative choices, and exceptions still require evidence/review.
 
-| ADR | Decisão | Status | Consequência |
+| ADR | Decision | Status | Consequence |
 |---|---|---|---|
-| ADR-01 | Agent-native: intenção como interface primária | Direção definida | Desktop/terminal coexistem |
-| ADR-02 | Kernel determinístico; IA isolada em serviços | Proposta recomendada | LLM não controla privilégios |
-| ADR-03 | Produto hosted primeiro; kernel nativo em paralelo | Proposta recomendada | Validar valor antes de bare-metal |
-| ADR-04 | HemoFS: volumes nomeados + B-Tree/WAL | Direção definida | Formato experimental e prova de crash |
-| ADR-05 | HemoGuard: broker, capabilities e aprovações | Proposta recomendada | Modelo não é autoridade |
-| ADR-06 | Monorepo modular; Milo e toolchain separados | Proposta recomendada | Contratos e CI compartilhados |
-| ADR-07 | Milo agente principal substituível | Direção definida | Adapter contract e isolamento |
-| ADR-08 | Blood autoral; crypto auditada é decisão explícita | Pendente de exceção | Native experimental até validação |
-| ADR-09 | HemoCompat por subconjuntos, depois do MVP | Proposta recomendada | Matriz por programa |
-| ADR-10 | Dados local-first com sincronização opt-in | Proposta recomendada | Privacidade e exportação |
+| ADR-01 | Agent-native: intent as the primary interface | Direction defined | Desktop and terminal coexist |
+| ADR-02 | Deterministic kernel; AI isolated in services | Recommended proposal | LLM does not control privileges |
+| ADR-03 | Hosted product first; native kernel in parallel | Recommended proposal | Validate value before bare-metal |
+| ADR-04 | HemoFS: named volumes + B-Tree/WAL | Direction defined | Experimental format and crash testing |
+| ADR-05 | HemoGuard: broker, capabilities, and approvals | Recommended proposal | Model is not authority |
+| ADR-06 | Modular monorepo; Milo and toolchain separate | Recommended proposal | Shared contracts and CI |
+| ADR-07 | Milo as the replaceable primary agent | Direction defined | Adapter contract and isolation |
+| ADR-08 | Original Blood code; audited crypto requires an explicit decision | Exception pending | Native profile remains experimental until validation |
+| ADR-09 | HemoCompat in subsets, after MVP | Recommended proposal | Per-program matrix |
+| ADR-10 | Local-first data with opt-in synchronization | Recommended proposal | Privacy and export |
 
-Cada ADR implementada deve ganhar documento próprio com contexto, opções consideradas, decisão, impacto, requisitos, modelo de ameaça, testes, evidência, responsáveis, data e condição para reversão. Não alterar contrato congelado sem ADR adicional.
+Each implemented ADR should have its own document with context, options considered, decision, impact, requirements, threat model, tests, evidence, owners, date, and reversal condition. Do not change a frozen contract without an additional ADR.

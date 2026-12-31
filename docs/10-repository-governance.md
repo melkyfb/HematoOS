@@ -1,38 +1,42 @@
-# 10 — Estratégia de repositórios e governança
+# 10 — Repository strategy and governance
 
-## Decisão: monorepo modular para HematoOS
+## Decision: modular monorepo for HematoOS
 
-No início as interfaces evoluem em conjunto. Um monorepo permite mudanças atômicas de contrato, compartilhamento de fixtures, rastreabilidade de ADRs, CI unificado e menor custo de coordenação dos agentes. Não significa compilar tudo em um único binário nem permitir dependências circulares.
+Initially the interfaces evolve together. A monorepo enables atomic contract changes, shared fixtures, traceable ADRs, unified CI, and lower agent coordination costs. It does not mean compiling everything into a single binary or allowing circular dependencies.
 
 ```text
 HematoOS/
   README.md
-  docs/                       # especificação e ADRs (existente)
-  contracts/                  # esquemas versionados (futuro)
-  kernel/                     # arch/x64, mm, sched, ipc (futuro)
-  boot/                       # UEFI loader, BootInfo (futuro)
-  hal/                        # CPU, IRQ, relógio, MMIO (futuro)
-  drivers/                    # pci, block, gpu, input, net, audio (futuro)
-  fs/hemofs/                  # B-Tree, WAL, ferramentas de recovery (futuro)
+  docs/                       # specification and ADRs (existing)
+  contracts/                  # versioned schemas (future)
+  kernel/                     # arch/x64, mm, sched, ipc (future)
+  boot/                       # UEFI loader, BootInfo (future)
+  hal/                        # CPU, IRQ, clock, MMIO (future)
+  drivers/                    # pci, block, gpu, input, net, audio (future)
+  fs/hemofs/                  # B-Tree, WAL, recovery tools (future)
   services/
     agent/ memory/ guard/ flow/ connect/ catalog/ display/ input/
   shell/ desktop/ sdk/ compat/
   platform/hosted/ platform/native/
-  tests/ fixtures/ tools/ ci/ # sem dados pessoais (futuro)
+  tests/ fixtures/ tools/ ci/ # no personal data (future)
 ```
 
-A árvore acima é **planejada**. O commit inicial contém somente documentação.
+The tree above is **planned**. The initial commit contains documentation only.
 
-## Repositórios que devem continuar independentes
+## Repositories that must remain independent
 
-- [Milo](https://github.com/melkyfb/milo): agente padrão e projeto local-first independente. Não importar cópia do código: referenciar releases/commits e contratos e contribuir no upstream do próprio Milo.
-- Fork da toolchain Blood (nome a definir): histórico, issues, releases e ciclo upstream separados; HematoOS fixa a versão aprovada.
-- Integrações/projetos de terceiro: dependências versionadas, não forks obrigatórios dentro do monorepo. Plugins podem mudar de ciclo quando a API estabilizar.
+- [Milo](https://github.com/melkyfb/milo): default agent and independent local-first project. Do not import a copy of its code: reference releases/commits and contracts, and contribute upstream to Milo itself.
+- Blood toolchain fork (name to be decided): separate history, issues, releases, and upstream cycle; HematoOS pins the approved version.
+- Third-party integrations/projects: versioned dependencies, not mandatory forks inside the monorepo. Plugins may adopt separate lifecycles once the API stabilizes.
 
-Só separar um módulo em outro repo quando tiver interface estável, manutenção/ciclo de lançamento realmente independente, necessidade de isolamento de permissões ou custo de CI comprovado. Até lá, multi-repo cria coordenação desnecessária.
+Only split a module into another repository when it has a stable interface, genuinely independent maintenance/release cycle, a need for permission isolation, or proven CI cost. Until then, multiple repositories create unnecessary coordination.
 
-## Política de engenharia
+## Engineering policy
 
-Dependências unidirecionais: contracts/core não dependem de UI; fronteiras de hardware em HAL; HemoGuard não depende do modelo; connectors e UI dependem do broker; kernel não depende de memória semântica. Testar cada workspace isoladamente. Commits pequenos com rastreabilidade RF/ADR, changelog de ABI/formatos, PRs com teste e revisão. Branch main documenta estado real; experimentos com gate e rollback.
+Unidirectional dependencies: contracts/core do not depend on UI; hardware boundaries are in HAL; HemoGuard does not depend on the model; connectors and UI depend on the broker; the kernel does not depend on semantic memory. Test each workspace in isolation. Use small commits with RF/ADR traceability, ABI/format changelogs, and PRs with tests and review. The main branch documents actual state; experiments have gates and rollback.
 
-Proibir inclusão de credenciais, dados privados, logs contendo PII, chaves de teste confundíveis com produção. Revisão de licenças e SBOM antes de distribuir código; licença autoral pendente. A declaração de projeto público não concede licença automaticamente.
+Prohibit credentials, private data, logs containing PII, and test keys that could be confused with production keys. Review licenses and SBOMs before distributing code; the license for original code remains pending. A public project declaration does not automatically grant a license.
+
+## Default development language
+
+English is the canonical language for project-owned engineering artifacts, including specifications, ADRs, source comments, new identifiers, diagnostics, contributions, and agent-generated work. Preserve stable identifiers and existing contracts, and retain explicitly localized examples or fixtures. The language of user conversations, user data, and the future localized product is not restricted by this policy. See [CONTRIBUTING.md](../CONTRIBUTING.md) and [AGENTS.md](../AGENTS.md).

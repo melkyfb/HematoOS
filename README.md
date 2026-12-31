@@ -1,57 +1,61 @@
 # HematoOS
 
-**Um sistema operacional nativo para agentes de inteligência artificial.**
+**An operating system native to artificial intelligence agents.**
 
-O computador administra os recursos. A pessoa administra seus objetivos.
+The computer manages resources. People manage their goals.
 
-O HematoOS propõe uma experiência em que o usuário descreve o que deseja realizar, em vez de precisar dominar a localização de arquivos, a organização de aplicativos ou os detalhes de cada ferramenta. O sistema interpreta intenções, reúne contexto autorizado, apresenta resultados e executa ações controladas.
+HematoOS proposes an experience in which users describe what they want to accomplish instead of having to master file locations, application organization, or the details of individual tools. The system interprets intents, gathers authorized context, presents results, and executes controlled actions.
 
-> **Status: especificação arquitetural v0.2 (31/12/2026).** Projeto em fase de pesquisa. Não há kernel, sistema instalável ou runtime de agentes implementado neste repositório. A viabilidade bare-metal da linguagem Blood ainda precisa ser demonstrada.
+> **Status: architecture specification v0.2 (2026-12-31).** Research-stage project. This repository does not contain an implemented kernel, installable system, or agent runtime. The bare-metal feasibility of the Blood language still needs to be demonstrated.
 
-## O que torna o HematoOS diferente
+## What makes HematoOS different
 
-- **Agent-native:** agentes persistentes, tarefas, intenções, políticas e eventos são objetos de primeira classe, além dos processos tradicionais.
-- **Conversacional:** pedir "abra a versão final do documento de ontem" é tão natural quanto abrir uma pasta. A interface visual continua disponível para inspeção e controle.
-- **Milo por padrão:** o agente pessoal [Milo](https://github.com/melkyfb/milo) será o primeiro agente principal, substituível via contrato aberto.
-- **Contextual e local-first:** a memória identifica objetos, projetos, versões e relações sem exigir que o usuário memorize caminhos. Toda informação recuperada respeita o acesso original.
-- **Autonomia controlada:** o agente planeja; um executor determinístico verifica permissões, escopo, consequências e aprovações antes de agir.
-- **Independente:** o objetivo de longo prazo é um kernel e serviços próprios em Blood; o primeiro protótipo agent-native poderá rodar sobre Linux sem ser apresentado como um SO independente.
-- **Interfaces abertas:** SDK, contratos de ferramentas e formatos explícitos; compatibilidade estrangeira vem depois da experiência nativa.
+- **Agent-native:** persistent agents, tasks, intents, policies, and events are first-class objects alongside traditional processes.
+- **Conversational:** asking "open the final version of yesterday's document" is as natural as opening a folder. The visual interface remains available for inspection and control.
+- **Milo by default:** the personal agent [Milo](https://github.com/melkyfb/milo) will be the first primary agent, replaceable through an open contract.
+- **Contextual and local-first:** memory identifies objects, projects, versions, and relationships without requiring users to memorize paths. All retrieved information respects the original access restrictions.
+- **Controlled autonomy:** the agent plans; a deterministic executor checks permissions, scope, consequences, and approvals before acting.
+- **Independent:** the long-term goal is a native kernel and services written in Blood; the initial agent-native prototype may run on Linux without being presented as an independent OS.
+- **Open interfaces:** SDK, tool contracts, and explicit formats; foreign compatibility comes after the native experience.
 
-## Componentes propostos
+## Proposed components
 
-| Componente | Responsabilidade |
+| Component | Responsibility |
 | --- | --- |
-| HemoKernel | CPU, memória, isolamento, scheduler, IPC, drivers e recursos |
-| HemoFS | Volumes nomeados, arquivos, B-Tree e journaling WAL |
-| HemoShell | Terminal, linguagem natural, tradução semântica de comandos Windows/Linux |
-| HemoAgent | Supervisor, contrato de agente substituível, Milo por padrão, especialistas e tarefas duráveis |
-| HemoMemory | Contexto, histórico, índice semântico, proveniência e busca |
-| HemoGuard | Capabilities, políticas, aprovação, auditoria e controle de execução |
-| HemoFlow | Eventos, agendamentos, filas, workflows e retentativas |
-| HemoConnect | Adaptadores de ferramentas e serviços externos |
-| HemoCompat | Compatibilidade seletiva de código-fonte e binários estrangeiros |
-| HemoDesktop | Interface visual nativa, chat, atividade, compositor e acessibilidade |
+| HemoKernel | CPU, memory, isolation, scheduler, IPC, drivers, and resources |
+| HemoFS | Named volumes, files, B-Tree, and WAL journaling |
+| HemoShell | Terminal, natural language, semantic translation of Windows/Linux commands |
+| HemoAgent | Supervisor, replaceable agent contract, Milo by default, specialists, and durable tasks |
+| HemoMemory | Context, history, semantic index, provenance, and search |
+| HemoGuard | Capabilities, policies, approval, auditing, and execution control |
+| HemoFlow | Events, scheduling, queues, workflows, and retries |
+| HemoConnect | Adapters for external tools and services |
+| HemoCompat | Selective source and binary compatibility with foreign systems |
+| HemoDesktop | Native visual interface, chat, activity, compositor, and accessibility |
 
-## Ler a especificação
+## Read the specification
 
-1. [Visão, requisitos e experiência](docs/01-vision.md)
-2. [Arquitetura geral e fronteiras](docs/02-architecture.md)
-3. [Agentes, intenções e execução durável](docs/03-agents.md)
-4. [Memória, contexto e HemoFS](docs/04-memory-filesystem.md)
-5. [HemoGuard: segurança e privacidade](docs/05-security.md)
-6. [HemoShell, ferramentas e interfaces](docs/06-shell-connect-desktop.md)
-7. [Kernel, boot, toolchain e hardware](docs/07-kernel-platform.md)
-8. [HemoCompat, SDK e instalação](docs/08-sdk-compatibility.md)
-9. [Roadmap, testes e critérios de aceitação](docs/09-roadmap-verification.md)
-10. [Estratégia de repositórios e contribuições](docs/10-repository-governance.md)
-11. [Decisões arquiteturais (ADRs)](docs/adr/README.md)
-12. [Referências normativas e técnicas](docs/11-references.md)
+1. [Vision, requirements, and experience](docs/01-vision.md)
+2. [Overall architecture and boundaries](docs/02-architecture.md)
+3. [Agents, intents, and durable execution](docs/03-agents.md)
+4. [Memory, context, and HemoFS](docs/04-memory-filesystem.md)
+5. [HemoGuard: security and privacy](docs/05-security.md)
+6. [HemoShell, tools, and interfaces](docs/06-shell-connect-desktop.md)
+7. [Kernel, boot, toolchain, and hardware](docs/07-kernel-platform.md)
+8. [HemoCompat, SDK, and installation](docs/08-sdk-compatibility.md)
+9. [Roadmap, tests, and acceptance criteria](docs/09-roadmap-verification.md)
+10. [Repository strategy and contributions](docs/10-repository-governance.md)
+11. [Architecture decision records (ADRs)](docs/adr/README.md)
+12. [Normative and technical references](docs/11-references.md)
 
-## Estratégia inicial: monorepo
+## Initial strategy: monorepo
 
-Um monorepo documental define contratos únicos entre kernel, serviços, runtime, interface e SDK. O código será organizado em módulos e workspaces independentes quando a implementação começar. O fork do compilador Blood deverá morar num repositório separado, referenciado por commit fixo, para preservar histórico e contribuições upstream.
+A documentation monorepo defines common contracts between the kernel, services, runtime, interface, and SDK. Code will be organized into independent modules and workspaces when implementation begins. The Blood compiler fork should live in a separate repository, referenced by a pinned commit to preserve its history and upstream contributions.
 
-Não há comandos de build ou instalação neste momento: os gates documentados precisam ser aprovados antes de iniciar a implementação.
+There are currently no build or installation commands: the documented gates must be approved before implementation begins.
 
-**Licença do código autoral:** decisão pendente do mantenedor; o fato de o repositório ser público não concede automaticamente licença de redistribuição. A licença MIT do upstream Blood não determina a licença do HematoOS.
+## Contribution language
+
+English is the default language for this repository, its development workflow, and the proposed canonical HemoShell syntax (verbs, subcommands, option names, technical diagnostics, and default volume examples). See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). The future product must still support user-selected languages, localized content, and international input.
+
+**License for original code:** pending the maintainer's decision; the fact that the repository is public does not automatically grant a redistribution license. The upstream Blood MIT license does not determine HematoOS's license.

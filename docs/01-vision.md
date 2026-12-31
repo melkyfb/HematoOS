@@ -1,75 +1,75 @@
-# 01 — Visão, requisitos e experiência
+# 01 — Vision, requirements, and experience
 
-## Problema
+## Problem
 
-Computadores tradicionais expõem detalhes de implementação ao usuário: caminhos, tipos de arquivos, configurações, permissões, aplicativos e manutenção. Em muitas tarefas, a pessoa sabe o resultado desejado, mas precisa decidir manualmente como navegar entre ferramentas. A proposta do HematoOS é inverter essa relação.
+Traditional computers expose implementation details to users: paths, file types, settings, permissions, applications, and maintenance. In many tasks, people know the desired result but must manually decide how to navigate between tools. HematoOS proposes reversing that relationship.
 
-A unidade da experiência é a intenção, não o caminho do arquivo. O armazenamento continua real, explícito e inspecionável; a interface apresenta objetos pelo contexto e permite o acesso convencional a pastas quando necessário.
+The unit of experience is the intent, not the file path. Storage remains real, explicit, and inspectable; the interface presents objects in context and allows conventional folder access when needed.
 
-## Persona inicial
+## Initial persona
 
-Um usuário individual em estação de trabalho, interessado em produtividade, desenvolvimento e organização pessoal. Ambiente inicialmente local, com conectores opt-in; multiusuário e equipes são evoluções explícitas, não permissões implícitas.
+An individual workstation user interested in productivity, development, and personal organization. The initial environment is local, with opt-in connectors; multi-user and team features are explicit future developments, not implicit permissions.
 
-## Jornada: uma ação externa completa
+## Journey: a complete external action
 
-1. Usuário: "Envie para Ana a proposta que finalizamos ontem."
-2. HemoMemory procura artefatos autorizados dentro da janela temporal local e identifica documentos, versões e projetos com evidências.
-3. Se houver dois candidatos plausíveis ou contatos homônimos, HemoAgent solicita uma escolha. Não adivinha ou expõe dados desnecessários.
-4. HemoAgent constrói plano tipado: selecionar versão imutável, validar destinatário, preparar rascunho, solicitar aprovação, enviar.
-5. HemoGuard apresenta destinatário exato, assunto, texto, arquivo e versão, permissões e efeito externo.
-6. Após aprovação vinculada a esses dados, HemoConnect executa a ação com o menor privilégio possível.
-7. O sistema registra recibo, estado e evidências. Se o resultado do envio for incerto, não repete às cegas.
-8. HemoDesktop mostra resultado verificável e histórico. O usuário não precisou saber onde o arquivo estava.
+1. User: "Send Ana the proposal we finalized yesterday."
+2. HemoMemory searches authorized artifacts within the local time window and identifies documents, versions, and projects with evidence.
+3. If there are two plausible candidates or contacts with identical names, HemoAgent asks the user to choose. It does not guess or expose unnecessary data.
+4. HemoAgent builds a typed plan: select an immutable version, validate the recipient, prepare a draft, request approval, and send.
+5. HemoGuard presents the exact recipient, subject, text, file and version, permissions, and external effect.
+6. After approval bound to these details, HemoConnect executes the action with the least possible privilege.
+7. The system records a receipt, state, and evidence. If the sending outcome is uncertain, it does not blindly retry.
+8. HemoDesktop shows a verifiable result and history. The user did not need to know where the file was stored.
 
-Este cenário é requisito de aceitação, não funcionalidade já disponível.
+This scenario is an acceptance requirement, not currently available functionality.
 
-## Princípios
+## Principles
 
-- Objetivo → plano → autorização → execução → verificação → registro.
-- Conversa é interface de entrada/contexto, não fonte automática de autoridade.
-- Acesso a documentos é determinado por capabilities e ACLs, nunca por semelhança vetorial.
-- Identidades e permissões persistem independentemente do modelo de IA.
-- Usuário pode cancelar, pausar, inspecionar, exportar e revogar.
-- Sem modelo ou internet, manutenção, arquivos, shell, busca lexical e ações locais básicas continuam operáveis.
-- Não promover a troca de kernel como condição para validar a experiência.
-- Estado é mantido localmente por padrão; sincronização criptografada é opção futura, não telemetria obrigatória.
-- Não coletar capturas de tela contínuas, teclado, credenciais, câmera, microfone ou localização por padrão.
+- Goal → plan → authorization → execution → verification → record.
+- Conversation is an input/context interface, not an automatic source of authority.
+- Document access is determined by capabilities and ACLs, never by vector similarity.
+- Identities and permissions persist independently of the AI model.
+- Users can cancel, pause, inspect, export, and revoke.
+- Without a model or internet connection, maintenance, files, the shell, lexical search, and basic local actions remain operational.
+- Do not make replacing the kernel a prerequisite for validating the experience.
+- State is maintained locally by default; encrypted synchronization is a future option, not mandatory telemetry.
+- Do not collect continuous screenshots, keystrokes, credentials, camera or microphone data, or location by default.
 
-## Requisitos funcionais
+## Functional requirements
 
-| ID | Requisito | Aceitação resumida |
+| ID | Requirement | Acceptance summary |
 |---|---|---|
-| RF01 | Conversa e comandos estruturados | Resolução de intenção com saída tipada |
-| RF02 | Objetos semânticos e busca contextual | Consultar versão, data, projeto e origem |
-| RF03 | Agentes persistentes | Identidade, estado, orçamento, tarefas retomáveis |
-| RF04 | Especialistas delegados | Direitos nunca excedem os do agente pai |
-| RF05 | Execução segura local/externa | Política e aprovação |
-| RF06 | Tarefas assíncronas e agendadas | Restart, timeout, cancelamento, idempotência |
-| RF07 | Interface global visual | Chat, atividade, resultados, arquivo e controle |
-| RF08 | HemoFS e volumes nomeados | Persistência e recuperação verificáveis |
-| RF09 | HemoShell e aliases semânticos | Comandos reconhecidos sem execução por concatenação |
-| RF10 | Modelos substituíveis | Local, remoto, roteamento com privacidade e orçamento |
-| RF11 | Kernel nativo | Boot independente, memória e isolamento |
-| RF12 | SDK/tarefas/apps | APIs e manifestos versionados |
-| RF13 | Compatibilidade seletiva | Matriz publicada por aplicativo/versão |
-| RF14 | Governança de dados | Exportação, deleção, retenção, revogação |
-| RF15 | Auditoria e recuperação | Evidências de ações e reconciliação |
+| RF01 | Conversation and structured commands | Intent resolution with typed output |
+| RF02 | Semantic objects and contextual search | Query version, date, project, and source |
+| RF03 | Persistent agents | Identity, state, budget, resumable tasks |
+| RF04 | Delegated specialists | Rights never exceed those of the parent agent |
+| RF05 | Safe local/external execution | Policy and approval |
+| RF06 | Asynchronous and scheduled tasks | Restart, timeout, cancellation, idempotency |
+| RF07 | Global visual interface | Chat, activity, results, files, and control |
+| RF08 | HemoFS and named volumes | Verifiable persistence and recovery |
+| RF09 | HemoShell and semantic aliases | Recognized commands without execution through concatenation |
+| RF10 | Replaceable models | Local, remote, routing with privacy and budget constraints |
+| RF11 | Native kernel | Independent boot, memory, and isolation |
+| RF12 | SDK/tasks/apps | Versioned APIs and manifests |
+| RF13 | Selective compatibility | Published matrix by application/version |
+| RF14 | Data governance | Export, deletion, retention, revocation |
+| RF15 | Auditing and recovery | Action evidence and reconciliation |
 
-## Requisitos não funcionais
+## Non-functional requirements
 
-| ID | Critério |
+| ID | Criterion |
 |---|---|
-| RN01 | Kernel determinístico sem dependência de LLM |
-| RN02 | Código de produção autoral em Blood; exceções normativas explicitadas |
-| RN03 | Sem acesso implícito a rede, arquivos, dispositivos ou chaves |
-| RN04 | Operações com efeito externo têm pré-condições, limites e recibos |
-| RN05 | Dados persistentes com integridade e recuperação contra interrupção |
-| RN06 | Interfaces versionadas e builds reproduzíveis a partir de ferramentas fixadas |
-| RN07 | Métricas por gate: latência, custo, sucesso, falsos positivos, recuperação |
-| RN08 | Acessibilidade, teclado, texto alternativo, contraste e feedback de foco |
-| RN09 | Sem execução de modelo online sem consentimento e política aplicável |
-| RN10 | Modo degradado: modelo indisponível não impede controle humano |
+| RN01 | Deterministic kernel without LLM dependency |
+| RN02 | Original production code in Blood; normative exceptions made explicit |
+| RN03 | No implicit access to networks, files, devices, or keys |
+| RN04 | Operations with external effects have preconditions, limits, and receipts |
+| RN05 | Persistent data with integrity and interruption recovery |
+| RN06 | Versioned interfaces and reproducible builds using pinned tools |
+| RN07 | Per-gate metrics: latency, cost, success, false positives, recovery |
+| RN08 | Accessibility, keyboard, alternative text, contrast, and focus feedback |
+| RN09 | No online model execution without consent and an applicable policy |
+| RN10 | Degraded mode: model unavailability does not prevent human control |
 
-## Não objetivos do MVP
+## MVP non-goals
 
-Compatibilidade ampla Win32/POSIX; driver universal de GPU; autopublicação sem controle; gerenciamento autônomo destrutivo; telemetria invasiva; treinamento de LLM próprio; substituição de um SO de trabalho real; redes/criptografia experimentais usadas para dados reais.
+Broad Win32/POSIX compatibility; universal GPU driver; uncontrolled automatic publication; destructive autonomous management; invasive telemetry; training a proprietary LLM; replacing a real production workstation OS; experimental networking/cryptography used for real data.

@@ -1,49 +1,49 @@
-# 02 — Arquitetura geral e fronteiras de confiança
+# 02 — Overall architecture and trust boundaries
 
-## Arquitetura lógica
+## Logical architecture
 
 ```mermaid
 flowchart TB
-  U["Usuário"] --> UI["HemoDesktop / HemoShell"]
-  UI --> S["HemoAgent: supervisor / Milo ou provedor alternativo"]
-  S --> M["HemoMemory: busca autorizada"]
-  S --> F["HemoFlow: tarefas e eventos"]
-  S --> G["HemoGuard: broker de execução"]
+  U["User"] --> UI["HemoDesktop / HemoShell"]
+  UI --> S["HemoAgent: supervisor / Milo or alternative provider"]
+  S --> M["HemoMemory: authorized search"]
+  S --> F["HemoFlow: tasks and events"]
+  S --> G["HemoGuard: execution broker"]
   F --> G
-  G --> C["HemoConnect / ferramentas / apps"]
-  M --> FS["HemoFS / catálogo"]
+  G --> C["HemoConnect / tools / apps"]
+  M --> FS["HemoFS / catalog"]
   C --> FS
-  G --> A["Auditoria e recibos"]
-  S --> P["Gateway de modelos"]
-  C --> K["ABI / IPC / chamadas de sistema"]
+  G --> A["Audit and receipts"]
+  S --> P["Model gateway"]
+  C --> K["ABI / IPC / system calls"]
   FS --> K
   K --> H["HemoKernel / HAL / hardware"]
 ```
 
-Os agentes não chamam instruções privilegiadas. Modelos produzem dados de planejamento, nunca credenciais ou autoridade. O broker valida ações com regras não probabilísticas. O contexto enviado ao modelo é classificado e minimizado conforme a política. Modelos locais e remotos são intercambiáveis.
+Agents do not invoke privileged instructions. Models produce planning data, never credentials or authority. The broker validates actions with non-probabilistic rules. Context sent to the model is classified and minimized according to policy. Local and remote models are interchangeable.
 
-## Duas plataformas, um domínio
+## Two platforms, one domain
 
-| Perfil | Objetivo | Host |
+| Profile | Goal | Host |
 |---|---|---|
-| Hemo Runtime (hosted) | Validar experiência, memória, ferramentas e execução | Linux + sandbox de processos/serviços |
-| HematoOS Native | SO independente e serviços próprios | kernel Blood freestanding + UEFI/QEMU |
+| Hemo Runtime (hosted) | Validate the experience, memory, tools, and execution | Linux + process/service sandbox |
+| HematoOS Native | Independent OS and native services | Freestanding Blood kernel + UEFI/QEMU |
 
-A plataforma hosted **não é** HematoOS nativo. O domínio (intenções, tarefas, políticas, objetos) deve depender de contratos de serviço; os adaptadores de armazenamento, processo, rede, relógio e UI mudam por perfil. Não emular isolamento de kernel com simples flags no código. No hosted, usar isolamento efetivamente aplicado pelo sistema hospedeiro. No nativo, capabilities e IPC devem ser aplicadas pelo kernel.
+The hosted platform **is not** native HematoOS. The domain (intents, tasks, policies, objects) should depend on service contracts; storage, process, network, clock, and UI adapters vary by profile. Do not emulate kernel isolation with mere flags in code. On the hosted profile, use isolation actually enforced by the host system. On the native profile, capabilities and IPC must be enforced by the kernel.
 
-## Modelo de responsabilidade
+## Responsibility model
 
-| Camada | Confiança | Regra |
+| Layer | Trust | Rule |
 |---|---|---|
-| Firmware, CPU, compilador, kernel | TCB de execução | Auditoria, testes binários; sem inferência |
-| Serviços de segurança e persistência | TCB de política/estado | Interfaces mínimas, erros tipados |
-| Runtime de agentes | Não confiável para escalonar privilégios | Direito mínimo; sem acesso direto a segredo |
-| LLM, conteúdo, conectores remotos | Entradas não confiáveis | Validação de esquemas, aprovação, sandbox |
-| UI | Interação humana | Exibe escopo; aprovação vinculada à ação |
+| Firmware, CPU, compiler, kernel | Execution TCB | Auditing, binary tests; no inference |
+| Security and persistence services | Policy/state TCB | Minimal interfaces, typed errors |
+| Agent runtime | Not trusted to escalate privileges | Least privilege; no direct secret access |
+| LLM, content, remote connectors | Untrusted inputs | Schema validation, approval, sandbox |
+| UI | Human interaction | Displays scope; approval bound to the action |
 
-TCB = base computacional confiável. Ownership e effects Blood ajudam a revisar contratos, mas não comprovam isolamento físico ou ausência de falhas do compilador.
+TCB = trusted computing base. Blood's ownership and effects help in reviewing contracts, but do not prove physical isolation or the absence of compiler bugs.
 
-## Modelo lógico de classes/objetos
+## Logical class/object model
 
 ```mermaid
 classDiagram
@@ -95,19 +95,19 @@ classDiagram
   Action "1" --> "0..1" Receipt
 ```
 
-Exemplo puramente sintético: tarefa T42 possui ação A1 localizando objeto F7/v3 e ação A2 enviando o mesmo objeto a um contato autorizado. Capability C9 cobre leitura de F7/v3. A aprovação de A2 não transfere direitos a outra versão ou destinatário.
+Purely synthetic example: task T42 has action A1 locating object F7/v3 and action A2 sending the same object to an authorized contact. Capability C9 covers reading F7/v3. Approval of A2 does not transfer rights to another version or recipient.
 
-## Interfaces essenciais (propostas)
+## Essential interfaces (proposed)
 
 - ObjectStore.resolve / openVersion / copy / write / list / deleteRecoverable.
-- ContextIndex.search(principal, scope, query, limit) → referências autorizadas.
+- ContextIndex.search(principal, scope, query, limit) → authorized references.
 - TaskStore.create / transition(expectedRevision) / cancel / recover.
 - ToolRegistry.describe / validate / dryRun / invoke / reconcile.
 - PolicyBroker.evaluate(principal, task, action) → Deny | Allow | NeedsApproval.
 - ApprovalStore.issue / approve / consume / revoke.
-- ModelGateway.infer(policy, minimizedContext, schema) → proposta tipada.
+- ModelGateway.infer(policy, minimizedContext, schema) → typed proposal.
 - EventBus.publish / subscribe / acknowledge / replayByCursor.
 - Audit.append / inspect / redact / export.
-- Kernel ABI: handles e buffers versionados; ponteiros de usuário nunca confiáveis.
+- Kernel ABI: versioned handles and buffers; user pointers are never trusted.
 
-As estruturas acima são contratos conceituais, não assinaturas implementadas. Tipos de erro, formato binário, quotas e semântica de cancelamento devem ser formalizados antes de congelar a ABI.
+The structures above are conceptual contracts, not implemented signatures. Error types, binary format, quotas, and cancellation semantics must be formalized before freezing the ABI.
