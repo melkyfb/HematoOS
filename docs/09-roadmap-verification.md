@@ -1,53 +1,54 @@
-# 09 — Roadmap, testes e aceitação
+# 09 — Roadmap, tests, and acceptance
 
-Dois trilhos desenvolvem evidências independentes. O runtime hosted valida produto; o nativo valida autonomia de kernel. Não há datas ou alegações de desempenho antes das provas.
+Two tracks develop independent evidence. The hosted runtime validates the product; the native track validates kernel autonomy. There are no dates or performance claims before evidence exists.
 
-| Gate | Entregável | Evidência de parada/aprovação |
+| Gate | Deliverable | Stop/approval evidence |
 |---|---|---|
-| H0 | Contratos, schemas, política de ferramentas, fixtures | Exemplos positivos/negativos e revisão humana |
-| H1 | Milo offline: captura/retrieval/contexto + fonte | Busca localizada, versões temporais, ACL e exclusão |
-| H2 | Supervisor e tarefas persistentes | Reinício, cancelamento, leases, quotas, idempotência |
-| H3 | Ferramentas locais e HemoShell | Experiência conversacional, preview e ações reversíveis |
-| H4 | Um conector real sob autorização | Rascunho, aprovação vinculada, envio/recibo e resultado incerto |
-| H5 | Desktop global + model gateway + sync opcional | Interação, acessibilidade, controle, offline e segurança |
-| G0.1 | Toolchain freestanding | PE/ELF, intrínsecos/ABI e inspeção binária |
-| G0.2 | UEFI + kernel mínimo | Serial após ExitBootServices, sem host runtime |
-| G1 | PMM/VMM/IRQ/timer/panic | Memória isolada e exceções controladas |
-| G2 | Ring 3 + scheduler/IPC + shell RAM | Dois processos isolados, crash de app sem crash kernel |
-| G3A | VirtIO-blk + HemoFS em imagem | WAL e crash recovery, formato experimental |
-| G3B | Shell persistente | Criar/copiar/ler após reboot e fsck |
-| G4 | VirtIO-gpu + input + compositor | Duas janelas independentes |
-| G5 | Rede virtual, SDK, updates, HemoAgent nativo | Portabilidade de contratos e políticas |
-| G6 | SMP, hardware selecionado e HemoCompat | Matriz pública de suporte; auditoria antes de produção |
+| H0 | Contracts, schemas, tool policy, fixtures | Positive/negative examples and human review |
+| H1 | Offline Milo: capture/retrieval/context + source | Scoped search, temporal versions, ACL, and deletion |
+| H2 | Supervisor and persistent tasks | Restart, cancellation, leases, quotas, idempotency |
+| H3 | Local tools and HemoShell | Conversational experience, preview, and reversible actions |
+| H4 | One real connector under authorization | Draft, bound approval, send/receipt, and uncertain outcome |
+| H5 | Global desktop + model gateway + optional sync | Interaction, accessibility, control, offline operation, and security |
+| G0.1 | Freestanding toolchain | PE/ELF, intrinsics/ABI, and binary inspection |
+| G0.2 | UEFI + minimal kernel | Serial after ExitBootServices, no host runtime |
+| G1 | PMM/VMM/IRQ/timer/panic | Isolated memory and controlled exceptions |
+| G2 | Ring 3 + scheduler/IPC + RAM shell | Two isolated processes, app crash without kernel crash |
+| G3A | VirtIO-blk + HemoFS in an image | WAL and crash recovery, experimental format |
+| G3B | Persistent shell | Create/copy/read after reboot and fsck |
+| G4 | VirtIO-gpu + input + compositor | Two independent windows |
+| G5 | Virtual network, SDK, updates, native HemoAgent | Portability of contracts and policies |
+| G6 | SMP, selected hardware, and HemoCompat | Public support matrix; audit before production |
 
-## Primeiro MVP útil
+## First useful MVP
 
-Hemo Runtime Linux: conversa e terminal, Milo offline, memória contextual de documentos sintéticos, tarefas persistentes, permissões, ações locais com evidência e conector simulado. Somente depois conector real aprovado. MVP native: terminal, multitarefa e HemoFS em QEMU; não apresentar como SO de uso diário.
+Hemo Runtime Linux: conversation and terminal, offline Milo, contextual memory for synthetic documents, persistent tasks, permissions, local actions with evidence, and a simulated connector. Only afterward, an approved real connector. Native MVP: terminal, multitasking, and HemoFS in QEMU; do not present it as an OS for daily use.
 
-## Aceitação por requisitos
+## Acceptance by requirement
 
-RF01–07/09–10/14–15: H0–H5. RF08: G3; RF11: G0–G2; RF12: G5; RF13: G6. Os testes de domínio devem rodar nos dois perfis, com os mesmos fixtures e versões de contratos.
+RF01–07/09–10/14–15: H0–H5. RF08: G3; RF11: G0–G2; RF12: G5; RF13: G6. Domain tests must run on both profiles, with the same fixtures and contract versions.
 
-| Cenário | Critério |
+| Scenario | Criterion |
 |---|---|
-| Referência temporal | “documento de ontem” retorna version_id, data, fonte e timezone corretos |
-| Ambiguidade | Solicita escolha; sem envio/alteração prematura |
-| Acesso negado | Artefato e embedding privados de outro principal não chegam ao modelo |
-| Aprovação | Alterar contato/arquivo após aprovação bloqueia execução |
-| Restart/timeout | Reconciliar transação, não repetir efeito externo |
-| Delegação | Especialista não aumenta capabilities |
-| Offline | Conversa/arquivo lexical/tarefas locais continuam disponíveis |
-| WAL | Cortar cada operação, recuperar último commit consistente |
-| Kernel | 100 boots propostos; 10 mil alloc/free propostos; testes de isolamento e falhas |
-| Padrão de build | Commit/compilador/dep hash fixos; artefatos identificáveis e reproduzíveis |
+| Temporal reference | "Yesterday's document" returns the correct version_id, date, source, and time zone |
+| Ambiguity | Requests a choice; no premature sending/modification |
+| Access denied | Another principal's private artifact and embedding never reach the model |
+| Approval | Changing contact/file after approval blocks execution |
+| Restart/timeout | Reconcile transaction; do not repeat external effect |
+| Delegation | Specialist does not increase capabilities |
+| Offline | Conversation/lexical file search/local tasks remain available |
+| WAL | Interrupt each operation; recover the last consistent commit |
+| Kernel | Proposed 100 boots; proposed 10,000 alloc/free operations; isolation and fault tests |
+| Build standard | Pinned commit/compiler/dependency hashes; identifiable and reproducible artifacts |
 
-Metas quantitativas são propostas e serão medidas, não resultados já executados. Fuzzar formatos ELF/PE/GPT/ACPI/USB/HemoFS, parsers e mensagens; model check scheduler/IPC/WAL; testes property-based, fixtures adversariais, integração QEMU e fault injection. Validação de outputs de IA, qualidade de retrieval, latência, energia e custo reportadas por cenário e ambiente.
+Quantitative targets are proposals to be measured, not results already obtained. Fuzz ELF/PE/GPT/ACPI/USB/HemoFS formats, parsers, and messages; model-check scheduler/IPC/WAL; property-based tests, adversarial fixtures, QEMU integration, and fault injection. Report AI output validation, retrieval quality, latency, energy, and cost by scenario and environment.
 
-## Regras para desenvolvimento assistido por agentes
+## Rules for agent-assisted development
 
-- Primeiro contrato + teste reproduzível; depois implementação; depois verificação real.
-- Alterações de ABI, formato disk, políticas, cryptography e efeitos externos exigem ADR e revisão humana.
-- Branch pequena por tarefa; commits revisáveis; testes não são removidos para passar.
-- Sem dados pessoais, segredos, downloads desconhecidos, imagem de disco real, deploy externo ou custos sem autorização.
-- CI fixa versões, executa check/lint/test/build, inspeção de binários e gates aplicáveis; artefatos com hash, build ID e log.
-- Gate não aprovado = protótipo não promovido; não marcar etapa concluída por código gerado.
+- First the contract + reproducible test; then implementation; then real verification.
+- Changes to ABI, disk format, policies, cryptography, and external effects require an ADR and human review.
+- Use small branches per task, reviewable commits; do not remove tests just to make them pass.
+- No personal data, secrets, unknown downloads, physical disk images, external deployment, or costs without authorization.
+- CI pins versions, runs check/lint/test/build, binary inspection, and applicable gates; artifacts include hash, build ID, and log.
+- A gate not approved means the prototype is not promoted; do not mark an implementation stage complete merely because code was generated.
+- Use English as the default development language, including agent-produced changes, as defined in [AGENTS.md](../AGENTS.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).

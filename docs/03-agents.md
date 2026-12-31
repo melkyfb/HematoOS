@@ -1,22 +1,22 @@
-# 03 — Agentes, intenções e execução durável
+# 03 — Agents, intents, and durable execution
 
-## Identidade e ciclo de vida
+## Identity and lifecycle
 
-O agente principal é persistente para um usuário. Especialistas são instanciados sob demanda com papel, capacidades e orçamento próprios (por exemplo, pesquisa, código, organização ou calendário). Não precisam ter acesso global. Agente não é processo: sua identidade e tarefas duram além de um processo, modelo ou sessão.
+The primary agent persists for a user. Specialists are instantiated on demand with their own role, capabilities, and budget (for example, research, code, organization, or calendar). They do not need global access. An agent is not a process: its identity and tasks outlast a process, model, or session.
 
-Cada agente possui ID, proprietário, papel, versão da configuração, ferramentas permitidas, fontes de memória, modelo preferido, limites de custo/tempo, fila e estado de pausa/revogação. Identidade do usuário, do agente, do serviço e do dispositivo são distintas.
+Each agent has an ID, owner, role, configuration version, permitted tools, memory sources, preferred model, cost/time limits, queue, and pause/revocation state. User, agent, service, and device identities are distinct.
 
-## Milo como agente padrão e substituível
+## Milo as the default and replaceable agent
 
-[Milo](https://github.com/melkyfb/milo) será o primeiro agente principal. O README consultado em 31/12/2026 mostra um protótipo early-stage local-first: diagnóstico sintético de armazenamento cifrado, rejeição de chave incorreta, busca textual/vetorial e recuperação de migração. O runtime usa Blood no desktop Linux e conserva helpers Rust/contratos de referência; integrações e Q&A de documentos são planejadas, não prontas. O HematoOS não deve usar dados pessoais nesse diagnóstico nem assumir funcionalidades futuras.
+[Milo](https://github.com/melkyfb/milo) will be the first primary agent. Its README, consulted on 2026-12-31, shows an early-stage local-first prototype: synthetic encrypted storage diagnostics, incorrect-key rejection, text/vector search, and migration recovery. The runtime uses Blood on the Linux desktop and retains Rust helpers/reference contracts; integrations and document Q&A are planned, not ready. HematoOS must not use personal data in these diagnostics or assume future functionality.
 
-HemoAgent não será sinônimo de Milo. Definir **AgentProvider** com identidade, descrição de capacidades, ciclo start/pause/stop, propose(context_refs, objective, schema), advance(task_snapshot), cancel, event e health. O supervisor mantém task IDs, políticas, histórico e execução; o provedor entrega propostas tipadas. Interfaces de modelo (ModelGateway) e de agente (AgentProvider) são diferentes. Um agente pode rotear modelos por tarefa.
+HemoAgent will not be synonymous with Milo. Define **AgentProvider** with identity, capability description, start/pause/stop lifecycle, propose(context_refs, objective, schema), advance(task_snapshot), cancel, event, and health. The supervisor maintains task IDs, policies, history, and execution; the provider delivers typed proposals. Model interfaces (ModelGateway) and agent interfaces (AgentProvider) are different. An agent can route models by task.
 
-O usuário escolhe Milo, outro provedor instalado ou um agente externo compatível. Dots do ChatGPT e Muse são inspirações/candidatos de integração **condicional**: somente se existirem interfaces oficiais, autorização do usuário, condições de uso e contratos compatíveis. Não afirmar integração pronta, uso de assinatura de terceiros, acesso a contexto privado ou bypass de APIs. Um conector remoto recebe referências filtradas e dados mínimos, nunca controle do kernel ou credenciais brutas; chamadas a ferramentas passam pelo broker local. Se não houver API de agente, oferecer adaptação explícita por modelo/ferramentas documentadas, sem falsamente prometer o produto inteiro.
+The user chooses Milo, another installed provider, or a compatible external agent. ChatGPT Dots and Muse are inspirations and **conditional** integration candidates: only if official interfaces, user authorization, terms of use, and compatible contracts exist. Do not claim a ready integration, use of third-party subscriptions, access to private context, or API bypass. A remote connector receives filtered references and minimal data, never kernel control or raw credentials; tool calls pass through the local broker. If an agent API is unavailable, offer explicit adaptation via documented models/tools, without falsely promising the entire product.
 
-Troca de agente: pausar tarefas em curso ou manter executor anterior até estado seguro; revogar grants específicos, manter histórico portátil e IDs no host, selecionar fontes que o usuário autoriza ao novo agente. Tarefas incertas aguardam reconciliação. Nenhum agente pode herdar automaticamente a memória privada de outro provedor. Milo permanece projeto próprio em repositório independente, integrado por versões de contratos.
+Switching agents: pause ongoing tasks or retain the previous executor until a safe state is reached; revoke specific grants, keep portable history and IDs on the host, and select the sources the user authorizes for the new agent. Uncertain tasks await reconciliation. No agent can automatically inherit another provider's private memory. Milo remains an independent project in its own repository, integrated through versioned contracts.
 
-## Máquina de estados de tarefas
+## Task state machine
 
 ```mermaid
 stateDiagram-v2
@@ -42,45 +42,45 @@ stateDiagram-v2
   CANCELLING --> UNKNOWN
 ```
 
-Estado persistido com revisão monotônica, lease do executor, timestamps, deadline, tentativas e chave de idempotência. Transições por compare-and-set. Um worker morto perde lease; retomada não implica repetir ações externas incertas.
+State persists with a monotonically increasing revision, executor lease, timestamps, deadline, attempts, and idempotency key. Transitions use compare-and-set. A dead worker loses its lease; resumption does not imply repeating uncertain external actions.
 
-Tarefas finais exigem evidência. UNKNOWN não é sucesso nem fracasso: requer reconciliação através de ID do provedor ou verificação humana. Cancelar interrompe futuras ações; efeitos externos já concluídos precisam de compensação separada quando possível.
+Final tasks require evidence. UNKNOWN is neither success nor failure: it requires reconciliation through a provider ID or human verification. Cancellation stops future actions; completed external effects require separate compensation where possible.
 
-## Execução de intenção
+## Intent execution
 
 ```mermaid
 sequenceDiagram
-  actor U as Usuário
+  actor U as User
   participant A as HemoAgent
   participant M as HemoMemory
   participant G as HemoGuard
   participant C as HemoConnect
-  U->>A: Pedido em linguagem natural
-  A->>M: Buscar contexto autorizado
-  M-->>A: Objetos + versões + evidências
-  A->>G: Plano tipado com destinatário e efeito
-  G-->>U: Prévia, escopo, confirmação
-  U->>G: Aprovação vinculada
-  G->>C: Executar com permission token temporário
-  C-->>G: Recibo ou resultado incerto
-  G-->>A: Estado registrado
-  A-->>U: Resultado e evidência
+  U->>A: Natural language request
+  A->>M: Search authorized context
+  M-->>A: Objects + versions + evidence
+  A->>G: Typed plan with recipient and effect
+  G-->>U: Preview, scope, confirmation
+  U->>G: Bound approval
+  G->>C: Execute with temporary permission token
+  C-->>G: Receipt or uncertain result
+  G-->>A: Recorded state
+  A-->>U: Result and evidence
 ```
 
-Cada plano inclui objetivo, origem, passos, dependências, objetos/versões, parâmetros tipados, limites, riscos, aprovação requerida, idempotência, condições de parada e evidências. O modelo pode propor planos alternativos; o runtime não executa texto livre como shell.
+Each plan includes a goal, source, steps, dependencies, objects/versions, typed parameters, limits, risks, required approval, idempotency, stopping conditions, and evidence. The model can propose alternative plans; the runtime does not execute free text as shell commands.
 
 ## HemoFlow
 
-Agenda local baseada em relógio monotônico para durações e horário civil + timezone IANA para eventos de calendário. Suporta eventos de conectores, filesystem e tarefas. Eventos têm ID, origem, categoria, timestamp, cursor e payload mínimo. Deduplicação e limites por usuário/fluxo. Entrega at-least-once; consumidor idempotente. Filas limitadas, backpressure, DLQ e replay auditado. Fluxos recorrentes têm dono, condição de término, limite de custo e botão de pausa.
+Local scheduling uses a monotonic clock for durations and civil time + IANA time zone for calendar events. It supports connector, filesystem, and task events. Events have an ID, source, category, timestamp, cursor, and minimal payload. Deduplication and limits per user/workflow. At-least-once delivery; idempotent consumer. Bounded queues, backpressure, DLQ, and audited replay. Recurring workflows have an owner, termination condition, cost limit, and pause button.
 
-Separar ações com efeito externo de outbox interno: persistir intenção e chave antes do envio; após resposta, reconciliar e guardar recibo. Se um serviço não oferece idempotência consultável, não tentar contato pela segunda vez automaticamente após timeout.
+Separate actions with external effects from the internal outbox: persist the intent and key before sending; after the response, reconcile and store the receipt. If a service does not offer queryable idempotency, do not automatically attempt contact a second time after a timeout.
 
-## Roteamento de modelos
+## Model routing
 
-Políticas selecionam execução local, GPU/NPU compatível ou remoto conforme sensibilidade, qualidade requerida, latência, disponibilidade e custo. Não pressupõe aceleração NPU universal. Orçamento por tarefa e dia; reserva antes de inferência; tratamento de falta de quota; fallback explícito e sem mudança silenciosa de fronteira de privacidade. Modelos locais são opcionais, recursos de execução nunca devem comprometer o shell e os serviços críticos.
+Policies select local, compatible GPU/NPU, or remote execution according to sensitivity, required quality, latency, availability, and cost. Do not assume universal NPU acceleration. Per-task and daily budgets; reservations before inference; quota exhaustion handling; explicit fallback without silently changing the privacy boundary. Local models are optional, and execution resources must never compromise the shell and critical services.
 
-A resposta pode conter saída incompleta, contraditória ou maliciosa. Validar JSON/esquemas e exigir fontes/referências para claims. Logs de auditoria guardam decisões, ações e resultados, não exigem armazenar raciocínio privado de modelos.
+The response may contain incomplete, contradictory, or malicious output. Validate JSON/schemas and require sources/references for claims. Audit logs record decisions, actions, and results; they do not require the storage of models' private reasoning.
 
-## Métricas e testes
+## Metrics and tests
 
-Taxa de conclusão verificada, ações sem aprovação (meta zero), duplicatas externas (meta zero), recuperação após encerramento, tentativa de escalada por agente filho, resolução de ambiguidade, custo/latência por tarefa e capacidade de funcionar offline.
+Verified completion rate, actions without approval (target zero), external duplicates (target zero), recovery after termination, attempted escalation by a child agent, ambiguity resolution, task cost/latency, and ability to operate offline.

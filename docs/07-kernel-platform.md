@@ -1,49 +1,49 @@
-# 07 — HemoKernel, boot, toolchain e hardware
+# 07 — HemoKernel, boot, toolchain, and hardware
 
-## Gate de viabilidade obrigatório
+## Mandatory feasibility gate
 
-Blood 0.0.28 suporta compilação hospedada e WebAssembly freestanding; a documentação de targets consultada não lista UEFI nem x86_64-unknown-none. A issue upstream #8832 propõe melhorias para sistemas/RT freestanding, ABI, memória volátil e controle de codegen. Está em backlog na consulta de 31/12/2026. Descrever como **bloqueio**, não funcionalidade entregue.
+Blood 0.0.28 supports hosted compilation and freestanding WebAssembly; the target documentation consulted does not list UEFI or x86_64-unknown-none. Upstream issue #8832 proposes improvements for freestanding/real-time systems, ABI, volatile memory, and code generation control. It was in the backlog when consulted on 2026-12-31. Describe this as a **blocker**, not delivered functionality.
 
-Fixar commit do compilador, Clang/LLVM, LLD, OVMF, QEMU, perfil de CPU, checksums e versão do SDK. O fork do compilador fica separado do monorepo; contribuições upstream sem alterar dependência silenciosamente.
+Pin the compiler commit, Clang/LLVM, LLD, OVMF, QEMU, CPU profile, checksums, and SDK version. The compiler fork remains separate from the monorepo; upstream contributions must not silently change the dependency.
 
-### G0.1 — toolchain e ABI
+### G0.1 — Toolchain and ABI
 
-Demonstrar targets PE32+ UEFI e ELF64 bare-metal, entrypoints próprios, controle de seções/linker script e relocations, layout alinhado de structs, chamadas Microsoft x64 e SysV ajustado ao kernel, ausência de red zone, política SIMD/FPU, intrínsecos privilegiados, volatile com largura exata, atomics/fences e MMIO. Runtime mínimo: cópia/zero de memória, panic sem heap, allocator explícito; libc, TLS de host, syscalls de Linux e unwinding hospedado não admitidos. Testar em modo otimizado, observar disassembly/imports/símbolos/relocations. Ferramentas e intrínsecos gerados não violam a meta de código autoral Blood.
+Demonstrate PE32+ UEFI and ELF64 bare-metal targets, custom entrypoints, control over sections/linker scripts and relocations, aligned struct layouts, Microsoft x64 and kernel-adjusted SysV calls, no red zone, SIMD/FPU policy, privileged intrinsics, exact-width volatile accesses, atomics/fences, and MMIO. Minimal runtime: memory copying/zeroing, panic without heap allocation, explicit allocator; libc, host TLS, Linux syscalls, and hosted unwinding are not allowed. Test in optimized mode; inspect disassembly/imports/symbols/relocations. Generated tools and intrinsics do not violate the goal of original code in Blood.
 
-### G0.2 — boot
+### G0.2 — Boot
 
 ```mermaid
 flowchart TD
-  F["UEFI / OVMF"] --> L["BOOTX64.EFI na ESP FAT32"]
-  L --> B["Validação de ELF + BootInfo"]
+  F["UEFI / OVMF"] --> L["BOOTX64.EFI on the FAT32 ESP"]
+  L --> B["ELF + BootInfo validation"]
   B --> E["GetMemoryMap / ExitBootServices"]
-  E --> K["Entrada kernel: pilha e interrupções controladas"]
+  E --> K["Kernel entry: controlled stack and interrupts"]
   K --> S["Serial / build ID / panic"]
   S --> M["GDT / IDT / PMM / VMM"]
   M --> I["Init + shell"]
 ```
 
-BootInfo versionado: magic, size, memória/contagem/stride/versão, intervalos reservados, módulos, framebuffer físico + pitch/dimensões/formato, RSDP, entropy source se disponível. Verificar segmentos ELF, alinhamento, overflow, sobreposição, permissões e entrypoint; reservar stack, páginas do loader e kernel, init bundle. Obter último mapa e chave quando tudo estiver pronto, tratar retry conforme norma UEFI. Após sucesso nunca chamar Boot Services. GOP pode faltar; serial de emergência continua. ESP FAT32 para interoperabilidade, não HemoFS.
+Versioned BootInfo: magic, size, memory/count/stride/version, reserved ranges, modules, physical framebuffer + pitch/dimensions/format, RSDP, and entropy source if available. Validate ELF segments, alignment, overflow, overlaps, permissions, and entrypoint; reserve the stack, loader and kernel pages, and init bundle. Obtain the final map and key when everything is ready, handling retries according to the UEFI specification. Never call Boot Services after success. GOP may be absent; emergency serial remains available. FAT32 ESP for interoperability, not HemoFS.
 
-### CPU, memória e scheduler
+### CPU, memory, and scheduler
 
-Configurar GDT, TSS, IST para exceções críticas, IDT, frames normalizados, exceções e IRQ distintos, APIC/MADT, timer calibrado e monotonicidade. Inicialmente uma CPU; retornar por IRETQ, sem syscall rápido até contrato validado. Verificar CPUID NX/APIC/SMEP/SMAP/XSAVE; proibir SIMD inesperado enquanto contexto não estiver correto. PMM bitmap e páginas 4 KiB; reservar áreas UEFI/ACPI/MMIO/framebuffer e allocator; zerar frames de usuário. VMM quatro níveis inicialmente, endereços canônicos, espaço por processo, guard pages, W^X, NX, CR0.WP, TLB invalidação. Política OOM e fault recovery; não liberar frames fixados para DMA. Depois buddy, slab, COW, SMP, IPIs e shootdown.
+Configure GDT, TSS, IST for critical exceptions, IDT, normalized frames, distinct exceptions and IRQs, APIC/MADT, calibrated timer, and monotonicity. Initially one CPU; return via IRETQ, with no fast syscall until the contract is validated. Check CPUID NX/APIC/SMEP/SMAP/XSAVE; prohibit unexpected SIMD use while context handling is not correct. Bitmap PMM and 4 KiB pages; reserve UEFI/ACPI/MMIO/framebuffer and allocator areas; zero user frames. Initially four-level VMM, canonical addresses, per-process address spaces, guard pages, W^X, NX, CR0.WP, TLB invalidation. OOM policy and fault recovery; do not free frames pinned for DMA. Later buddy, slab, COW, SMP, IPIs, and shootdown.
 
-Processo: ID+geração, credenciais, espaço, handles, threads; thread NEW/READY/RUNNING/BLOCKED/ZOMBIE/DEAD; scheduler round-robin proposto 5 ms; mudança de estado e fila atômicas. Context switch, CR3/RSP0, registros e flags. Wait queue usa condição sob lock, nenhuma alocação/bloqueio em IRQ salvo pool explícito. SMP posterior exige locks, ordenação, races e testes.
+Process: ID+generation, credentials, address space, handles, threads; thread states NEW/READY/RUNNING/BLOCKED/ZOMBIE/DEAD; proposed round-robin scheduler with a 5 ms quantum; atomic changes to state and queue. Context switching, CR3/RSP0, registers, and flags. The wait queue checks a condition under a lock; no allocation/blocking in IRQ context except from an explicit pool. Later SMP requires locks, ordering, race handling, and tests.
 
 ### Syscalls / IPC
 
-ABI nativa versionada com args limitados, tamanho/versão/endianness/padding; copyin/copyout com page fault recuperável. Syscall IDs propostos: exit/yield/spawn/wait; vm_map/unmap/protect/shm; endpoint send/recv/reply/close; relógio/sleep/log. Não congelar IDs até validar. Handles index+generation, tipo, direitos, dono; transferência atômica atenuada; filas limitadas, backpressure, timeout, morte de peer e quotas. Shared memory explicitamente mapada, nunca ponteiro de kernel para usuário. Verificar acesso de outro processo, revogação, overflow, races.
+Versioned native ABI with bounded args, size/version/endianness/padding; copyin/copyout with recoverable page fault. Proposed syscall IDs: exit/yield/spawn/wait; vm_map/unmap/protect/shm; endpoint send/recv/reply/close; clock/sleep/log. Do not freeze IDs before validation. Handles: index+generation, type, rights, owner; atomic attenuated transfer; bounded queues, backpressure, timeout, peer death, and quotas. Explicitly mapped shared memory, never kernel pointers to users. Verify cross-process access, revocation, overflow, and races.
 
-### Drivers e hardware
+### Drivers and hardware
 
-Primeira plataforma: QEMU q35 + OVMF x86-64 versão fixada, 1 vCPU, 2 GiB RAM, serial, disco virtual descartável, rede desabilitada inicialmente. PCIe ACPI MCFG/ECAM, BARs, interrupções e bus mastering somente após validar e configurar DMA. Drivers têm estados descoberto, ligado, iniciado, suspenso, removido e falho; lifecycle pin/drain/revocation. DMA com alinhamento, máscara, direção/pinning, memória coerente, IOMMU quando disponível; sem IOMMU não presumir isolamento.
+First platform: QEMU q35 + pinned x86-64 OVMF version, 1 vCPU, 2 GiB RAM, serial, disposable virtual disk, networking initially disabled. PCIe ACPI MCFG/ECAM, BARs, interrupts, and bus mastering only after validating and configuring DMA. Drivers have discovered, bound, started, suspended, removed, and failed states; pin/drain/revocation lifecycle. DMA alignment, mask, direction/pinning, coherent memory, IOMMU when available; without an IOMMU, do not assume isolation.
 
-- Bloco: VirtIO-blk antes de NVMe/AHCI/USB. Read/write/flush com limites LBA e overflow; cache dirty/eviction, FUA/flush quando suportados; medir falhas simuladas. GPT CRC, setores 512/4096; nunca manipular disco desconhecido.
-- Input: PS/2 inicial, scan codes make/break, layouts e repetição, fila; USB xHCI (rings, descriptors, hubs, limites) e HID posterior. Mouse, toque e hotplug seguem o driver lifecycle.
-- Vídeo: GOP 2D com pitch/formato e backbuffer; VirtIO-gpu com recursos/scanout/fences; EDID/HDMI/DP e aceleração real posterior. Não prometer driver universal.
-- Rede: VirtIO-net, Ethernet/ARP/IP/UDP/DHCP/DNS e TCP posteriormente; firewall default deny, RX/TX quotas. Wi-Fi/TLS auditado depois.
-- Áudio: VirtIO-snd depois de IPC; mixer PCM user-space, underrun silêncio; Intel HDA hardware posterior; captura com autorização.
-- Energia: RTC/ACPI, watchdog, térmica; shutdown após flush. Não comandar dispositivos desconhecidos por tentativa.
+- Block: VirtIO-blk before NVMe/AHCI/USB. Read/write/flush with LBA bounds and overflow checks; dirty cache/eviction, FUA/flush when supported; measure simulated failures. GPT CRC, 512/4096-byte sectors; never manipulate an unknown disk.
+- Input: PS/2 initially, make/break scan codes, layouts and repeat, queue; USB xHCI (rings, descriptors, hubs, limits) and HID later. Mouse, touch, and hotplug follow the driver lifecycle.
+- Video: 2D GOP with pitch/format and backbuffer; VirtIO-gpu with resources/scanout/fences; EDID/HDMI/DP and real acceleration later. Do not promise a universal driver.
+- Network: VirtIO-net, Ethernet/ARP/IP/UDP/DHCP/DNS, and TCP later; default-deny firewall, RX/TX quotas. Wi-Fi/audited TLS afterward.
+- Audio: VirtIO-snd after IPC; user-space PCM mixer, silence on underrun; Intel HDA hardware later; capture with authorization.
+- Power: RTC/ACPI, watchdog, thermal management; shutdown after flush. Do not issue commands to unknown devices by trial and error.
 
-Hardware físico somente depois de gates de segurança e I/O. Imagem VM nunca usa disco real do host. Modo TCG reproduzível para CI; KVM opcional para desenvolvimento. Não oferecer instalação no laptop pessoal enquanto os gates de kernel e armazenamento não forem aprovados.
+Physical hardware only after security and I/O gates. The VM image never uses the host's physical disk. Reproducible TCG mode for CI; optional KVM for development. Do not offer installation on a personal laptop until the kernel and storage gates have been approved.
