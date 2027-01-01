@@ -46,3 +46,26 @@ test "fenced restart retires only exact superseded queue tickets" {
     assert ready_queue.retire_stale(queued, first, 101, ready, supervisor.seal(ready), true) == queued
     assert ready_queue.retire_stale(queued, ready_queue.ticket(103, ready), 103, unknown, check, true) == queued
 }
+
+test "fenced queue recovery retains only exact READY and retires superseded tickets" {
+    let ready = supervisor.snapshot(5, 4)
+    let a = ready_queue.ticket(101, ready)
+    let b = ready_queue.ticket(102, ready)
+    let both = ready_queue.enqueue(a, 102, ready)
+    let denied = 18446744073709551615
+    assert !ready_queue.valid(denied)
+    assert ready_queue.reconcile(both, a, 101, ready, supervisor.seal(ready), true) == both
+    assert ready_queue.reconcile(both, b, 102, ready, supervisor.seal(ready), true) == both
+    assert ready_queue.reconcile(both, a, 101, ready, supervisor.seal(ready), false) == denied
+    assert ready_queue.reconcile(both, a, 102, ready, supervisor.seal(ready), true) == denied
+    assert ready_queue.reconcile(both, a, 101, ready, 0, true) == denied
+    let older = supervisor.snapshot(5, 3)
+    assert ready_queue.reconcile(both, a, 101, older, supervisor.seal(older), true) == denied
+    let inconsistent = supervisor.snapshot(6, 4)
+    assert ready_queue.reconcile(both, a, 101, inconsistent, supervisor.seal(inconsistent), true) == denied
+    let running = supervisor.snapshot(6, 5)
+    assert ready_queue.reconcile(both, a, 101, running, supervisor.seal(running), true) == b
+    let newer = supervisor.snapshot(5, 6)
+    assert ready_queue.reconcile(both, b, 102, newer, supervisor.seal(newer), true) == a
+    assert ready_queue.reconcile(a, b, 102, newer, supervisor.seal(newer), true) == denied
+}

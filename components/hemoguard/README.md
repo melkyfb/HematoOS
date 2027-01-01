@@ -54,3 +54,5 @@ snapshot of that task supersedes its revision and previous workers are fenced.
 Recovery never starts a service. The native smoke exercises both recovery and
 queue retirement without a side effect. The trusted fencing and durable store
 remain external preconditions.
+
+On fenced restart, `ready_queue.reconcile` requires the exact ticket and a sealed durable record. Exact READY keeps its queue position; a strictly newer revision retires the ticket; older, corrupt or contradictory snapshots stop reconciliation. The resulting candidate still needs serialized durable publication and separate dispatch authorization.
