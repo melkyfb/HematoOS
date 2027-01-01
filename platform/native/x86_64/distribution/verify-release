@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Offline UEFI diagnostic artifact verification; never install or execute."""
+import hashlib
+import os
+import pathlib
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+
+FILES = ("BOOTX64.EFI", "hematoos-uefi-diagnostic.qcow2", "README.md", "BUILD-MANIFEST.txt")
+LIMIT = 256 * 1024 * 1024
+
+def open_regular(path, limit):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    stream = os.fdopen(fd, "rb")
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+        stream.close()
+        raise ValueError("not a bounded regular file: " + str(path))
+    return stream
+
+def read(path, limit):
+    with open_regular(path, limit) as stream:
+        content = stream.read(limit + 1)
+    if len(content) > limit:
+        raise ValueError("oversized input")
+    return content
+
+def verify(directory, public_key, expected):
+    if not re.fullmatch(r"[0-9a-f]{40}", expected):
+        raise ValueError("expected a trusted full commit SHA")
+    root = pathlib.Path(directory).resolve(strict=True)
+    key = pathlib.Path(public_key).resolve(strict=True)
+    if key == root or root in key.parents:
+        raise ValueError("trusted public key must be outside the artifact directory")
+    manifest = read(root / "SHA256SUMS", 4096)
+    signature = read(root / "SHA256SUMS.sig", 64)
+    if len(signature) != 64:
+        raise ValueError("invalid Ed25519 signature length")
+    # Verify exactly the private copies that are subsequently parsed.
+    with tempfile.TemporaryDirectory() as tmp:
+        temporary = pathlib.Path(tmp)
+        (temporary / "manifest").write_bytes(manifest)
+        (temporary / "signature").write_bytes(signature)
+        (temporary / "key").write_bytes(read(key, 16384))
+        info = subprocess.run(["openssl", "pkey", "-pubin", "-in", str(temporary / "key"), "-text", "-noout"],
+                              check=True, capture_output=True, timeout=10)
+        if not info.stdout.startswith(b"ED25519 Public-Key:"):
+            raise ValueError("expected Ed25519 key")
+        subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(temporary / "key"),
+                        "-rawin", "-in", str(temporary / "manifest"), "-sigfile", str(temporary / "signature")],
+                       check=True, capture_output=True, timeout=10)
+    lines = manifest.decode("ascii").splitlines()
+    if len(lines) != len(FILES) or not manifest.endswith(b"\n"):
+        raise ValueError("unexpected checksum manifest shape")
+    metadata = None
+    for line, name in zip(lines, FILES):
+        if not re.fullmatch(r"[0-9a-f]{64}  " + re.escape(name), line):
+            raise ValueError("unexpected name, order, or digest")
+        digest = hashlib.sha256()
+        total = 0
+        with open_regular(root / name, LIMIT) as stream:
+            while chunk := stream.read(1024 * 1024):
+                total += len(chunk)
+                if total > LIMIT:
+                    raise ValueError("file exceeded size budget")
+                digest.update(chunk)
+                if name == "BUILD-MANIFEST.txt":
+                    if total > 16384:
+                        raise ValueError("oversized build manifest")
+                    metadata = (metadata or b"") + chunk
+        if total == 0 or digest.hexdigest() != line[:64]:
+            raise ValueError("artifact checksum mismatch: " + name)
+    if metadata is None:
+        raise ValueError("missing build manifest")
+    entries = metadata.decode("utf-8").splitlines()
+    if [x for x in entries if x.startswith("profile=")] != ["profile=experimental-uefi-x86_64-diagnostic"]:
+        raise ValueError("wrong artifact profile")
+    if [x for x in entries if x.startswith("hematoos_commit=")] != ["hematoos_commit=" + expected]:
+        raise ValueError("wrong source commit")
+    print("PASS: trusted Ed25519 signature, exact manifest, artifact checksums and source commit")
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        sys.exit("usage: verify-release ARTIFACT_DIRECTORY TRUSTED_PUBLIC_KEY EXPECTED_COMMIT")
+    try:
+        verify(*sys.argv[1:])
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError) as err:
+        print("Verification failed: " + str(err), file=sys.stderr)
+        sys.exit(1)

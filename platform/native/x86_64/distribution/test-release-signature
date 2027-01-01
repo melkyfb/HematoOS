@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Ephemeral Ed25519 fixture: no release credentials, network or publishing."""
+import hashlib
+import pathlib
+import subprocess
+import tempfile
+
+here = pathlib.Path(__file__).resolve().parent
+commit = "a" * 40
+names = ("BOOTX64.EFI", "hematoos-uefi-diagnostic.qcow2", "README.md", "BUILD-MANIFEST.txt")
+with tempfile.TemporaryDirectory() as tmp:
+    root = pathlib.Path(tmp)
+    art = root / "artifact"
+    art.mkdir()
+    for k in ("trusted", "wrong"):
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(root / (k + ".key"))], check=True)
+        subprocess.run(["openssl", "pkey", "-in", str(root / (k + ".key")), "-pubout", "-out", str(root / (k + ".pub"))], check=True)
+    for name in names:
+        (art / name).write_bytes(b"synthetic data\n")
+    (art / "BUILD-MANIFEST.txt").write_text("profile=experimental-uefi-x86_64-diagnostic\nhematoos_commit=" + commit + "\n")
+    original = "".join(hashlib.sha256((art/n).read_bytes()).hexdigest() + "  " + n + "\n" for n in names).encode()
+    def sign(manifest):
+        (art/"SHA256SUMS").write_bytes(manifest)
+        subprocess.run(["openssl", "pkeyutl", "-sign", "-inkey", str(root/"trusted.key"),
+                        "-rawin", "-in", str(art/"SHA256SUMS"), "-out", str(art/"SHA256SUMS.sig")], check=True)
+    def expect(ok, key="trusted", expected=commit):
+        r = subprocess.run([str(here/"verify-release"), str(art), str(root/(key+".pub")), expected],
+                           capture_output=True, timeout=15)
+        assert (r.returncode == 0) == ok, (r.stdout, r.stderr)
+        if not ok:
+            assert not r.stdout
+    sign(original)
+    expect(True)
+    expect(False, key="wrong")
+    expect(False, expected="b"*40)
+    (art/"BOOTX64.EFI").write_bytes(b"tamper")
+    expect(False)
+    (art/"BOOTX64.EFI").write_bytes(b"synthetic data\n")
+    (art/"SHA256SUMS").write_bytes(original.replace(b"README.md", b"../README.md"))
+    expect(False)  # signature must be checked before parsing
+    sign(original.replace(b"README.md", b"../README.md"))
+    expect(False)  # even a signed unexpected path is rejected
+    sign(original.replace(b"README.md", b"BOOTX64.EFI"))
+    expect(False)
+    sign(original)
+    (art/"README.md").unlink()
+    (art/"README.md").symlink_to(art/"BOOTX64.EFI")
+    expect(False)
+    (art/"README.md").unlink()
+    (art/"README.md").write_bytes(b"synthetic data\n")
+    expect(True)
+print("PASS: ephemeral signing fixture rejects wrong key/commit, tampering, traversal, duplicate and symlink")
