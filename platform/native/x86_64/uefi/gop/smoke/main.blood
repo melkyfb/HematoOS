@@ -76,7 +76,13 @@ pub fn main() -> u8 {
         if hidden != 1 || hemodesktop.visibility.focused(initial, hidden) != 0 ||
             hemodesktop.visibility.color(initial, hidden, 26, 14, format) != hemodesktop.framebuffer.rgb(format, 160, 40, 70) ||
             hemodesktop.visibility.color(initial, hidden, 40, 16, format) != background { return 77 }
-        if !render_masked(initial, hidden, fb, width, height, pitch, length, format, limit) { return 77 }
+        let exposed = hemodesktop.window.update_visible(initial, hidden, 26, 14, true)
+        if hemodesktop.window.focus(exposed) != 1 || hemodesktop.window.capture(exposed) != 0 { return 77 }
+        let idle = hemodesktop.window.update_visible(exposed, hidden, 26, 14, false)
+        if hemodesktop.window.cycle_visible(idle, hidden) != idle { return 77 }
+        let blank = hemodesktop.window.update_visible(idle, hidden, 40, 16, true)
+        if hemodesktop.window.focus(blank) != 0 || hemodesktop.window.capture(blank) != 0 { return 77 }
+        if !render_masked(idle, hidden, fb, width, height, pitch, length, format, limit) { return 77 }
         if hemodesktop.visibility.restore(initial, hidden, 2) != 3 { return 77 }
         if !render_window(initial, fb, width, height, pitch, length, format, limit) { return 77 }
         if !render_window(drag, fb, width, height, pitch, length, format, limit) { return 77 }
