@@ -50,6 +50,10 @@ with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=
     def button(down):
         command("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
 
+    def key(name, down):
+        command("input-send-event", events=[{"type": "key", "data": {
+            "down": down, "key": {"type": "qcode", "data": name}}}])
+
     def screenshot(name, samples):
         path = root / (name + ".ppm")
         command("screendump", filename=str(path))
@@ -82,7 +86,13 @@ with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=
             # Continue after the scripted milestones; the demo must not halt.
             move(20, 20); expect(b"REEEEEEEE")
             screenshot("demo-continued", [(26, 18, (40, 120, 160)), (50, 30, (255, 255, 255))])
-            print("PASS: interactive loop survives the original scripted milestone sequence")
+            key("tab", True); expect(b"REEEEEEEEE")
+            key("tab", False)
+            screenshot("demo-keyboard-first", [(26, 18, (160, 40, 70))])
+            key("tab", True); expect(b"REEEEEEEEEE")
+            key("tab", False)
+            screenshot("demo-keyboard-second", [(26, 18, (40, 120, 160))])
+            print("PASS: persistent mouse and keyboard focus with independent scanout verification")
             sys.exit(0)
         move(-8, -10); expect(b"RM")
         button(True); expect(b"RMC")

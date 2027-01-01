@@ -86,3 +86,28 @@ pub fn update(state: u64, x: u64, y: u64, down: bool) -> u64 {
     if captured == 1 { return pack(nx, ny, bx, by, raised, focused, captured, true, gx, gy) }
     pack(ax, ay, nx, ny, raised, focused, captured, true, gx, gy)
 }
+
+/// Keyboard focus navigation never steals an active pointer gesture.
+pub fn cycle_focus(state: u64) -> u64 {
+    if !valid(state) { return 0 }
+    if held(state) { return state }
+    let current = focus(state)
+    let target = if current == 0 { front(state) } else if current == 1 { 2 } else { 1 }
+    pack(left(state, 1), top(state, 1), left(state, 2), top(state, 2), target, target, 0, false, 0, 0)
+}
+
+/// Translated PS/2 Set 1 Tab edge decoder. The low bit remembers Tab down,
+/// bits 1..3 count remaining E0/E1 bytes to ignore; bit 4 in the returned
+/// value signals the first make edge. Never route repeats or break events.
+@overflow(wrap)
+pub fn tab_input(state: u64, byte: u64) -> u64 {
+    if state > 11 || byte > 255 { return 18446744073709551615 }
+    let down = state & 1
+    let remaining = state >> 1
+    if remaining != 0 { return down | ((remaining - 1) << 1) }
+    if byte == 224 { return down | 2 }
+    if byte == 225 { return down | 10 }
+    if byte == 143 { return 0 }
+    if byte == 15 && down == 0 { return 17 }
+    down
+}

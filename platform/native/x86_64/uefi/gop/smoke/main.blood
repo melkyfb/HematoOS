@@ -116,25 +116,38 @@ fn live_pointer(fb: u64, width: u64, height: u64, pitch: u64, length: u64, forma
     if !gopsmoke.controller.init() || !render_pointer(hemodesktop.window.initial(), 16, 16, fb, width, height, pitch, length, format, limit) ||
         firmware.Handoff.marker(82) != 1 { return false }
     let demo = firmware.Handoff.demo_mode() == 1
-    loop (x: u64 = 16, y: u64 = 16, scene: u64 = hemodesktop.window.initial(), partial: u64 = 0, stage: u64 = 0, milestone: u64 = 0, tries: u64 = 0) {
+    loop (x: u64 = 16, y: u64 = 16, scene: u64 = hemodesktop.window.initial(), partial: u64 = 0, stage: u64 = 0, milestone: u64 = 0, tries: u64 = 0, key_state: u64 = 0) {
         if !demo && tries == 96 { return false }
         let input = gopsmoke.controller.next_byte()
         if input == 512 {
             if !demo { return false }
-            continue(x, y, scene, 0, 0, milestone, 0)
+            continue(x, y, scene, 0, 0, milestone, 0, key_state)
         }
-        if input < 256 { continue(x, y, scene, partial, stage, milestone, tries + 1) }
+        if input < 256 {
+            // Retain the finite mouse-only verification profile. Keyboard
+            // focus is explicitly enabled in the persistent demo.
+            if !demo { continue(x, y, scene, partial, stage, milestone, tries + 1, key_state) }
+            let decoded = hemodesktop.window.tab_input(key_state, input)
+            if decoded == 18446744073709551615 { return false }
+            let next = if (decoded & 16) != 0 { hemodesktop.window.cycle_focus(scene) } else { scene }
+            if !hemodesktop.window.valid(next) { return false }
+            if next != scene {
+                if !render_delta(scene, next, x, y, x, y, fb, width, height, pitch, length, format, limit) ||
+                    firmware.Handoff.marker(69) != 1 { return false }
+            }
+            continue(x, y, next, partial, stage, milestone, 0, decoded & 15)
+        }
         let byte = input & 255
         if stage == 0 {
-            if (byte & 8) == 0 { continue(x, y, scene, 0, 0, milestone, tries + 1) }
-            continue(x, y, scene, byte, 1, milestone, tries + 1)
+            if (byte & 8) == 0 { continue(x, y, scene, 0, 0, milestone, tries + 1, key_state) }
+            continue(x, y, scene, byte, 1, milestone, tries + 1, key_state)
         }
-        if stage == 1 { continue(x, y, scene, partial | (byte << 8), 2, milestone, tries + 1) }
+        if stage == 1 { continue(x, y, scene, partial | (byte << 8), 2, milestone, tries + 1, key_state) }
         let header = partial & 255
         let dx = (partial >> 8) & 255
         if !hemodesktop.pointer.valid(header, dx, byte) {
             if !demo { return false }
-            continue(x, y, scene, 0, 0, milestone, 0)
+            continue(x, y, scene, 0, 0, milestone, 0, key_state)
         }
         let nx = hemodesktop.pointer.axis(x, 64, (header & 16) != 0, dx, false)
         let ny = hemodesktop.pointer.axis(y, 48, (header & 32) != 0, byte, true)
@@ -145,7 +158,7 @@ fn live_pointer(fb: u64, width: u64, height: u64, pitch: u64, length: u64, forma
         if changed && !render_delta(scene, next, x, y, nx, ny, fb, width, height, pitch, length, format, limit) { return false }
         if demo {
             if changed && firmware.Handoff.marker(69) != 1 { return false }
-            continue(nx, ny, next, 0, 0, milestone, 0)
+            continue(nx, ny, next, 0, 0, milestone, 0, key_state)
         }
         let marker: u64 = if milestone == 0 && nx == 8 && ny == 6 && !down { 77 }
         else if milestone == 1 && down && hemodesktop.window.capture(next) == 1 && hemodesktop.window.front(next) == 1 { 67 }
@@ -159,7 +172,7 @@ fn live_pointer(fb: u64, width: u64, height: u64, pitch: u64, length: u64, forma
         else { 0 }
         if marker != 0 && firmware.Handoff.marker(marker) != 1 { return false }
         if marker == 74 { return true }
-        continue(nx, ny, next, 0, 0, milestone + (if marker == 0 { 0 } else { 1 }), tries + 1)
+        continue(nx, ny, next, 0, 0, milestone + (if marker == 0 { 0 } else { 1 }), tries + 1, key_state)
     }
 }
 
