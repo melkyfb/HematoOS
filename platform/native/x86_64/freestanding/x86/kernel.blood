@@ -1,0 +1,42 @@
+namespace x86.kernel
+
+/// Common BIOS diagnostic kernel initialization, on the bootstrap CPU only.
+/// The assembly entry has already installed GDT/TSS/IDT and enabled CR0.WP.
+/// No AP startup, no interrupts, no user dispatch until this succeeds.
+/// Ownership: E820 at 0x5000; frame state at 0x6000; page table at 0x8000;
+/// retired kernel ELF staging at 0x10000..0x18000; user ELF at 0x18ff8+;
+/// fixed process roots/backing below 4 MiB; heap window at 6..8 MiB.
+/// Process roots do not map the heap: only the bootstrap kernel may use it.
+pub fn boot() -> u8 needs { x86.Mmio, x86.Ring0, x86.Ports, x86.Atomic } {
+    x86.Ring0.cli()
+    if x86.Ring0.role() != 0 || x86.Ring0.read_cr3() != 4096 ||
+        (x86.Ring0.read_cr0() & 65536) == 0 || (x86.Ring0.efer_low() & 2048) == 0 {
+        return 49
+    }
+    if x86.e820.count() == 0 || !x86.e820.usable(24576, 4096) ||
+        !x86.e820.usable(32768, 4096) || !x86.e820.usable(65536, 32768) ||
+        !x86.e820.usable(22032, 8) { return 50 }
+    x86.legacy.remap_masked()
+    x86.physical.init()
+    if !x86.paging.init() { return 51 }
+    if !x86.heap.init() { return 52 }
+    if !heap_probe() { return 53 }
+    if !x86.spaces.pool_init() { return 54 }
+    x86.processes.init()
+    x86.Atomic.store(170680, 0)
+    0
+}
+
+/// A real zeroed allocation, write, retirement and reuse on the boot root;
+/// failure must prevent the shell prompt from being published.
+fn heap_probe() -> bool needs { x86.Mmio, x86.Ring0 } {
+    let address = x86.heap.allocate(32)
+    if address == 0 || x86.Mmio.read64(address) != 0 ||
+        x86.Mmio.read64(address + 24) != 0 { return false }
+    x86.Mmio.write64(address, 4242)
+    if x86.Mmio.read64(address) != 4242 || !x86.heap.release(address) { return false }
+    let reused = x86.heap.allocate(32)
+    if reused != address || x86.Mmio.read64(reused) != 0 ||
+        x86.Mmio.read64(reused + 24) != 0 { return false }
+    x86.heap.release(reused)
+}

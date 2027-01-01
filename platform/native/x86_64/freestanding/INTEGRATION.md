@@ -1,0 +1,27 @@
+# Integrated BIOS kernel: first checkpoint
+
+The diagnostic shell now uses a common bootstrap initialization routine
+instead of initializing the process pool alone. In order: validate the
+BIOS/E820 handoff, require supervisor write protection and NX, mask the PIC,
+initialize the dynamic frame allocator and supervisor page window, initialize
+and exercise the heap, then initialize the process pool and process table.
+Only successful initialization publishes `Kernel ready` and the shell prompt.
+
+The assembly entry still handles GDT/TSS/IDT and CPU mode. The existing
+`blood_entry` worker reentry is deliberately checked before bootstrap
+initialization; the worker never reinitializes global memory or the PIC.
+All owners are serialized on the BIOS boot CPU. The heap is not present in
+the user CR3 roots. No heap access is permitted on the worker/user root.
+
+The retired BIOS ELF buffer at 0x10000..0x18000 is the allocator cache;
+the staged user ELF begins at 0x19000 (size at 0x18ff8). The process pool,
+anonymous backing, console and FAT scratch ranges remain below 4 MiB,
+outside the physical allocator's eligible RAM. The new kernel heap is
+a supervisor-only, NX virtual window at 6..8 MiB. These are prototype
+reservations, not a general physical memory manager.
+
+The existing QEMU keyboard and reboot tests now require the boot marker
+before interacting with the shell. The heap probe is a real write/release/
+zero-on-reuse check, not a marker selected through the debug port.
+The firmware path remains BIOS only; UEFI and full kernel W^X remain
+separate work. The shell still uses the temporary FAT32 data volume.
