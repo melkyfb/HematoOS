@@ -68,3 +68,32 @@ pub fn release(page: u64) -> bool needs { x86.Mmio } {
     x86.Mmio.write8(slot, 0)
     true
 }
+
+/// Reserve one physically contiguous run of up to eight frames from the
+/// descending E820 cache. Cache growth is metadata only: no frame changes
+/// ownership until the complete run has been found. Gaps and pinned/owned
+/// frames split runs. The caller owns every returned page and must map/scrub
+/// it before disclosure; this is neither a DMA guarantee nor an SMP API.
+@overflow(wrap)
+pub fn allocate_contiguous(pages: u64) -> u64 needs { x86.Mmio } {
+    if pages == 0 || pages > 8 || !cache_valid() { return 0 }
+    loop (i: u64 = 0, ceiling: u64 = 4503599627370496, count: u64 = 0) {
+        if i == 4096 { return 0 }
+        let record = 65536 + i * 8
+        let cached = x86.Mmio.read64(record)
+        let page = if cached == 0 { x86.e820.highest(ceiling) } else { cached }
+        if page == 0 { return 0 }
+        if cached == 0 { x86.Mmio.write64(record, page) }
+        let run = if x86.Mmio.read8(24576 + i) != 0 { 0 }
+            else if count != 0 && ceiling == page + 4096 { count + 1 } else { 1 }
+        if run == pages {
+            loop (slot: u64 = i + 1 - pages) {
+                if slot == i + 1 { break }
+                x86.Mmio.write8(24576 + slot, 1)
+                continue(slot + 1)
+            }
+            return page
+        }
+        continue(i + 1, page, run)
+    }
+}

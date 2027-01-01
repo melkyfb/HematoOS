@@ -33,6 +33,26 @@ pub fn main() -> u8 {
         x86.Mmio.write64(65544, second)
         if !x86.physical.release(first) || x86.physical.release(first) { return 55 }
         if x86.physical.allocate() != first { return 56 }
+        // Reserve a physical run without mapping it. Already-owned frames
+        // (first and second) must not be returned as part of that run.
+        if x86.physical.allocate_contiguous(0) != 0 || x86.physical.allocate_contiguous(9) != 0 { return 176 }
+        let physical_run = x86.physical.allocate_contiguous(3)
+        if physical_run == 0 || physical_run + 8192 >= second ||
+            !x86.e820.usable(physical_run, 12288) { return 177 }
+        let extra = x86.physical.allocate()
+        if extra == 0 || (extra >= physical_run && extra < physical_run + 12288) { return 178 }
+        loop (i: u64 = 0) {
+            if i == 3 { break }
+            if !x86.physical.release(physical_run + i * 4096) { return 179 }
+            continue(i + 1)
+        }
+        if x86.physical.allocate_contiguous(3) != physical_run { return 180 }
+        loop (i: u64 = 0) {
+            if i == 3 { break }
+            if !x86.physical.release(physical_run + i * 4096) { return 181 }
+            continue(i + 1)
+        }
+        if !x86.physical.release(extra) { return 182 }
         if (x86.Ring0.efer_low() & 2048) == 0 {
             if x86.paging.init() || x86.Mmio.read64(12312) != 0 { return 124 }
             return 78
