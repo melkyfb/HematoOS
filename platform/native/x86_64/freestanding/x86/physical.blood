@@ -12,9 +12,28 @@ pub fn init() needs { x86.Mmio } {
     }
 }
 
+/// Validate the complete private cache before returning ownership records.
+/// A corrupt/duplicate/out-of-order address, hole, or unknown state rejects
+/// every allocation and release. Single boot CPU, interrupts disabled.
+@overflow(wrap)
+fn cache_valid() -> bool needs { x86.Mmio } {
+    loop (i: u64 = 0, ceiling: u64 = 4503599627370496) {
+        if i == 4096 { return true }
+        let page = x86.Mmio.read64(65536 + i * 8)
+        let flag = x86.Mmio.read8(24576 + i)
+        if page == 0 {
+            if flag != 0 { return false }
+            continue(i + 1, 0)
+        }
+        if flag > 2 || page < 4194304 || page >= ceiling || (page & 4095) != 0 { return false }
+        if !x86.e820.usable(page, 4096) { return false }
+        continue(i + 1, page)
+    }
+}
+
 @overflow(wrap)
 pub fn state(page: u64) -> u64 needs { x86.Mmio } {
-    if page < 4194304 || (page & 4095) != 0 { return 0 }
+    if page < 4194304 || (page & 4095) != 0 || !cache_valid() { return 0 }
     loop (i: u64 = 0) {
         if i == 4096 { return 0 }
         let current = x86.Mmio.read64(65536 + i * 8)
@@ -27,6 +46,7 @@ pub fn state(page: u64) -> u64 needs { x86.Mmio } {
 /// Fill slots lazily from high RAM, preserving addresses across releases.
 @overflow(wrap)
 pub fn allocate() -> u64 needs { x86.Mmio } {
+    if !cache_valid() { return 0 }
     loop (i: u64 = 0, ceiling: u64 = 4503599627370496) {
         if i == 4096 { return 0 }
         let record = 65536 + i * 8
