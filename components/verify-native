@@ -55,3 +55,7 @@ boot 4 F
 boot 10 R
 boot 11 W
 for mode in 12 13 14 15 16 17 18 19 20; do boot "$mode" D; done
+boot 21 R
+boot 22 W
+for mode in 23 24 25 26 27 28 30; do boot "$mode" D; done
+boot 29 W
