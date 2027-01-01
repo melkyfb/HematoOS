@@ -1,0 +1,21 @@
+namespace hemodesktop.window_render
+
+/// Deterministic opaque decorations for the bounded window model. No memory
+/// access; the driver must validate and own its framebuffer separately.
+@overflow(wrap)
+pub fn color(state: u64, x: u64, y: u64, format: u64) -> u64 {
+    if !hemodesktop.window.valid(state) || x >= 64 || y >= 48 || format > 1 { return 18446744073709551615 }
+    let id = hemodesktop.window.hit(state, x, y)
+    if id == 0 { return hemodesktop.framebuffer.rgb(format, 20, 30, 40) }
+    let local_x = x - hemodesktop.window.left(state, id)
+    let local_y = y - hemodesktop.window.top(state, id)
+    if local_x == 0 || local_x == 23 || local_y == 0 || local_y == 15 {
+        return hemodesktop.framebuffer.rgb(format, 220, 225, 235)
+    }
+    if local_y < 4 {
+        if hemodesktop.window.focus(state) == id { return hemodesktop.framebuffer.rgb(format, 250, 180, 60) }
+        return hemodesktop.framebuffer.rgb(format, 100, 110, 120)
+    }
+    if id == 1 { hemodesktop.framebuffer.rgb(format, 160, 40, 70) }
+    else { hemodesktop.framebuffer.rgb(format, 40, 120, 160) }
+}

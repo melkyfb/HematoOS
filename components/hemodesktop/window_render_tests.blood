@@ -1,0 +1,18 @@
+namespace hemodesktop
+
+test "render matches stacking, drag, decorations and format" {
+    let initial = window.initial()
+    let drag = window.update(window.update(initial, 8, 6, true), 24, 14, true)
+    let other = window.update(window.update(drag, 24, 14, false), 30, 10, true)
+    assert window_render.color(initial, 26, 14, 0) == framebuffer.rgb(0, 40, 120, 160)
+    assert window_render.color(drag, 26, 18, 0) == framebuffer.rgb(0, 160, 40, 70)
+    assert window_render.color(other, 26, 18, 1) == framebuffer.rgb(1, 40, 120, 160)
+    assert window_render.color(initial, 8, 6, 0) == framebuffer.rgb(0, 100, 110, 120)
+    assert window_render.color(drag, 24, 14, 0) == framebuffer.rgb(0, 250, 180, 60)
+    assert window_render.color(drag, 8, 6, 0) == framebuffer.rgb(0, 20, 30, 40)
+    assert window_render.color(initial, 4, 4, 0) == framebuffer.rgb(0, 220, 225, 235)
+    assert window_render.color(0, 0, 0, 0) == 18446744073709551615
+    assert window_render.color(initial, 64, 0, 0) == 18446744073709551615
+    assert window_render.color(initial, 0, 48, 0) == 18446744073709551615
+    assert window_render.color(initial, 0, 0, 2) == 18446744073709551615
+}
