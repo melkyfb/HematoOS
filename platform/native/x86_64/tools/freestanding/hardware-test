@@ -69,8 +69,11 @@ boot() {
         -drive file="$tmp/$sample.img",format=raw,if=ide \
         -chardev file,id=log,path="$tmp/debug-$sample-$1" \
         -device isa-debugcon,chardev=log,iobase=233,readback="$1" || status=$?
-    [[ $status == 124 ]]
-    printf %s "$2" | cmp - "$tmp/debug-$sample-$1"
+    if [[ $status != 124 ]] || ! printf %s "$2" | cmp - "$tmp/debug-$sample-$1"; then
+        printf "FAIL: %s mode=%s status=%s expected=%s actual (hex): " "$sample" "$1" "$status" "$2" >&2
+        od -An -tx1 "$tmp/debug-$sample-$1" >&2
+        return 1
+    fi
     echo "PASS: $sample (${4:-64M}) port 0xe9 read $1, guest emitted $2"
 }
 boot 233 BFS demo
