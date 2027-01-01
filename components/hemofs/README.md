@@ -1,0 +1,13 @@
+# HemoFS index reference fixture
+
+The existing ordered WAL and five-block crash model now have a separate
+degree-four B-tree key fixture. Each scalar node carries up to seven sorted
+nonzero byte keys; insertion is idempotent, a full node splits into two
+three-key children and a promoted median, and the two-level model validates
+key partitions and plans where a further split is required.
+
+Run `components/verify` for hosted tests. These packed keys are only synthetic
+test values, not the eventual HemoFS metadata encoding. This fixture does
+not contain values, allocate blocks or support recursive trees, deletion,
+persistence or actual volume I/O. A real block-backed index must introduce
+a reviewed format, bounded node references, checksums and WAL integration.

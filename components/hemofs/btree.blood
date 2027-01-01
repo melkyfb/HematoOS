@@ -1,0 +1,105 @@
+namespace hemofs.btree
+
+/// Reference degree-four B-tree node with at most seven distinct byte keys.
+/// Zero marks unused tail slots. The upper byte must be zero. This packed
+/// fixture is not an on-disk format, object identifier, or filesystem index.
+@overflow(wrap)
+pub fn key_at(node: u64, slot: u64) -> u64 {
+    if slot >= 7 { return 0 }
+    (node >> (slot * 8)) & 255
+}
+
+/// 0..7 = count; 8 = malformed (unsorted, duplicate, hole, or reserved bits).
+@overflow(wrap)
+pub fn count(node: u64) -> u64 {
+    if (node >> 56) != 0 { return 8 }
+    loop (i: u64 = 0, previous: u64 = 0) {
+        if i == 7 { return 7 }
+        let key = key_at(node, i)
+        if key == 0 {
+            if (node >> (i * 8)) == 0 { return i }
+            return 8
+        }
+        if key <= previous { return 8 }
+        continue(i + 1, key)
+    }
+}
+
+/// Lower bound in a previously validated node. Uses binary search.
+@overflow(wrap)
+fn lower_bound(node: u64, n: u64, key: u64) -> u64 {
+    loop (lo: u64 = 0, hi: u64 = n) {
+        if lo == hi { return lo }
+        let mid = lo + (hi - lo) / 2
+        if key_at(node, mid) < key { continue(mid + 1, hi) }
+        continue(lo, mid)
+    }
+}
+
+/// Return a one-based slot or zero if absent/invalid.
+@overflow(wrap)
+pub fn find(node: u64, key: u64) -> u64 {
+    let n = count(node)
+    if n == 8 || key == 0 || key > 255 { return 0 }
+    let pos = lower_bound(node, n, key)
+    if pos < n && key_at(node, pos) == key { pos + 1 } else { 0 }
+}
+
+/// Insert into a nonfull node, preserving order. Duplicate insertion is
+/// idempotent. UINT64_MAX means invalid input or split required.
+@overflow(wrap)
+pub fn insert(node: u64, key: u64) -> u64 {
+    let n = count(node)
+    if n == 8 || key == 0 || key > 255 { return 18446744073709551615 }
+    let pos = lower_bound(node, n, key)
+    if pos < n && key_at(node, pos) == key { return node }
+    if n == 7 { return 18446744073709551615 }
+    let shift = pos * 8
+    let lower_mask = (1 << shift) - 1
+    (node & lower_mask) | (key << shift) | ((node & (lower_mask ^ 18446744073709551615)) << 8)
+}
+
+/// Split a full node: three left keys, promoted median, three right keys.
+pub fn split_left(node: u64) -> u64 {
+    if count(node) != 7 { return 18446744073709551615 }
+    node & 16777215
+}
+
+pub fn split_median(node: u64) -> u64 {
+    if count(node) != 7 { return 0 }
+    key_at(node, 3)
+}
+
+pub fn split_right(node: u64) -> u64 {
+    if count(node) != 7 { return 18446744073709551615 }
+    (node >> 32) & 16777215
+}
+
+/// Validate a two-level degree-four tree with one root separator and two
+/// children. Each child has at least three keys; all are in its partition.
+@overflow(wrap)
+pub fn branch_valid(root: u64, left: u64, right: u64) -> bool {
+    let ln = count(left)
+    let rn = count(right)
+    if root == 0 || root > 255 || ln < 3 || ln > 7 || rn < 3 || rn > 7 { return false }
+    key_at(left, ln - 1) < root && key_at(right, 0) > root
+}
+
+pub fn branch_contains(root: u64, left: u64, right: u64, key: u64) -> bool {
+    if !branch_valid(root, left, right) || key == 0 || key > 255 { return false }
+    if key == root { return true }
+    if key < root { find(left, key) != 0 } else { find(right, key) != 0 }
+}
+
+/// Plan insertion into the two-child reference tree:
+/// 0 invalid, 1 insert left, 2 insert right, 3 duplicate,
+/// 4 left needs split, 5 right needs split. No disk mutation is performed.
+pub fn insertion_target(root: u64, left: u64, right: u64, key: u64) -> u64 {
+    if !branch_valid(root, left, right) || key == 0 || key > 255 { return 0 }
+    if branch_contains(root, left, right, key) { return 3 }
+    if key < root {
+        if count(left) == 7 { return 4 }
+        return 1
+    }
+    if count(right) == 7 { 5 } else { 2 }
+}

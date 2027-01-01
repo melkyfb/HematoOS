@@ -1,0 +1,62 @@
+namespace hemofs
+
+test "insertions preserve sorted node keys independent of input order" {
+    let a = btree.insert(0, 40)
+    let b = btree.insert(a, 10)
+    let c = btree.insert(b, 70)
+    let d = btree.insert(c, 30)
+    let e = btree.insert(d, 50)
+    let f = btree.insert(e, 20)
+    let g = btree.insert(f, 60)
+    assert g == 19769434488837130
+    assert btree.count(g) == 7
+    assert btree.find(g, 10) == 1
+    assert btree.find(g, 40) == 4
+    assert btree.find(g, 70) == 7
+    assert btree.find(g, 35) == 0
+    assert btree.insert(g, 40) == g
+    assert btree.insert(g, 80) == 18446744073709551615
+}
+
+test "reject malformed nodes, reserved bits and out-of-range keys" {
+    assert btree.count(0) == 0
+    assert btree.count(2580) == 8
+    assert btree.count(2570) == 8
+    assert btree.count(1966090) == 8
+    assert btree.count(72057594037927936) == 8
+    assert btree.insert(0, 0) == 18446744073709551615
+    assert btree.insert(0, 256) == 18446744073709551615
+    assert btree.find(2580, 10) == 0
+    assert btree.split_median(10) == 0
+}
+
+test "full split preserves median and both key partitions" {
+    let n: u64 = 19769434488837130
+    let left = btree.split_left(n)
+    let median = btree.split_median(n)
+    let right = btree.split_right(n)
+    assert left == 1971210
+    assert median == 40
+    assert right == 4602930
+    assert btree.branch_valid(median, left, right)
+    assert btree.branch_contains(median, left, right, 10)
+    assert btree.branch_contains(median, left, right, 40)
+    assert btree.branch_contains(median, left, right, 70)
+    assert !btree.branch_contains(median, left, right, 35)
+    assert !btree.branch_valid(20, left, right)
+    assert !btree.branch_valid(40, right, left)
+}
+
+test "two-level insertion routes, inserts and requests split when full" {
+    let left: u64 = 1971210
+    let right: u64 = 4602930
+    assert btree.insertion_target(40, left, right, 15) == 1
+    assert btree.insertion_target(40, left, right, 55) == 2
+    assert btree.insertion_target(40, left, right, 40) == 3
+    let updated = btree.insert(left, 15)
+    assert updated == 504631050
+    assert btree.branch_valid(40, updated, right)
+    assert btree.branch_contains(40, updated, right, 15)
+    assert btree.insertion_target(40, 1976943448883713, right, 8) == 4
+    assert btree.insertion_target(40, left, right, 0) == 0
+}
