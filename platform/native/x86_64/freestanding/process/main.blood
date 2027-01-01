@@ -20,18 +20,26 @@ pub fn main() -> u8 {
         x86.processes.init()
         // Alternate boot-only fixtures select the expected synchronous fault.
         let mode = x86.Ports.in8(233)
-        if mode == 235 { return fault_probe(512) }
-        if mode == 236 { return fault_probe(518) }
-        if mode == 237 { return fault_probe(525) }
-        if mode == 238 { return fault_probe(526) }
+        if mode == 235 { return fault_probe(512, 0) }
+        if mode == 236 { return fault_probe(518, 0) }
+        if mode == 237 { return fault_probe(525, 0) }
+        if mode == 238 { return fault_probe(526, 4206592) }
+        if mode == 239 { return fault_probe(526, 2097152) }
+        if mode == 240 { return fault_probe(526, 4194304) }
+        if mode == 241 { return fault_probe(526, 4198400) }
         let a = x86.processes.spawn()
         let b = x86.processes.spawn()
         if a != 2 || b != 3 || x86.processes.spawn() != 0 { return 51 }
         if x86.processes.reap(a) != 256 { return 52 }
         if !x86.processes.run(a) || !x86.processes.run(b) { return 50 }
-        if x86.processes.reap(a) != a { return 53 }
+        let root_a = x86.Atomic.load(143624)
+        let root_b = x86.Atomic.load(143632)
+        x86.Mmio.write64(root_a + 24568, 123)
+        x86.Mmio.write64(root_b + 24568, 456)
+        if x86.processes.reap(a) != a || !extent_clear(root_a) { return 53 }
+        if x86.Mmio.read64(root_b + 24568) != 456 { return 53 }
         let previous = x86.Atomic.load(143632)
-        if x86.processes.reap(b) != b || x86.Atomic.load(143616) != 255 { return 53 }
+        if x86.processes.reap(b) != b || !extent_clear(root_b) || x86.Atomic.load(143616) != 255 { return 53 }
         if !x86.spaces.acquire(1) { return 54 }
         let fresh = x86.processes.spawn()
         if x86.Atomic.load(143624) != previous || !x86.spaces.discard(1) { return 54 }
@@ -98,17 +106,40 @@ fn execute() -> u8 needs { x86.Atomic, x86.Ring0, x86.Mmio } {
 
 /// Run a failing process, then a healthy peer and finally reuse the failed
 /// slot. The kernel stack, address space and frame pool must be restored.
-pub fn fault_probe(expected: u64) -> u8 needs { x86.Atomic, x86.Ring0, x86.Mmio } {
+@overflow(wrap)
+pub fn fault_probe(expected: u64, address: u64) -> u8 needs { x86.Atomic, x86.Ring0, x86.Mmio } {
     let a = x86.processes.spawn()
     let b = x86.processes.spawn()
     if a != 2 || b != 3 { return 70 }
+    let root = x86.Atomic.load(143624)
+    if address == 4198400 && (x86.Mmio.read64(root + 12296) & 9223372036854775815) != 9223372036854775815 { return 79 }
     if x86.processes.run(a) || x86.Ring0.read_cr3() != 4096 { return 71 }
-    if x86.processes.reap(a) != expected || x86.processes.reap(a) != 256 { return 72 }
+    if address != 0 && x86.Ring0.read_cr2() != address { return 80 }
+    x86.Mmio.write64(root + 24568, 789)
+    if x86.processes.reap(a) != expected || !extent_clear(root) || x86.processes.reap(a) != 256 { return 72 }
     if !x86.processes.run(b) || x86.processes.reap(b) != b { return 73 }
     if x86.Ring0.read_cr3() != 4096 { return 74 }
     let fresh = x86.processes.spawn()
     if fresh != 4 || x86.processes.run(a) || x86.processes.run(fresh) { return 76 }
     if x86.processes.reap(fresh) != expected || x86.Ring0.read_cr3() != 4096 { return 77 }
     if x86.Atomic.load(143616) != 255 { return 78 }
+    // A never-run process must release the same sanitized extent.
+    let cancelled = x86.processes.spawn()
+    let cancelled_root = x86.Atomic.load(143624)
+    if cancelled == 0 || cancelled_root == 0 { return 81 }
+    x86.Mmio.write64(cancelled_root + 24568, 987)
+    if !x86.processes.cancel(cancelled) || !extent_clear(cancelled_root) { return 82 }
+    if x86.processes.cancel(cancelled) || x86.processes.run(cancelled) || x86.Atomic.load(143616) != 255 { return 83 }
     75
+}
+
+/// Privileged fixture-only inspection of the complete retired pool extent.
+@overflow(wrap)
+fn extent_clear(root: u64) -> bool needs { x86.Mmio } {
+    if root < 327680 || root >= 524288 || (root - 327680) % 24576 != 0 { return false }
+    loop (offset: u64 = 0) {
+        if offset == 24576 { return true }
+        if x86.Mmio.read64(root + offset) != 0 { return false }
+        continue(offset + 8)
+    }
 }

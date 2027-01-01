@@ -55,7 +55,7 @@ pub fn run(pid: u64) -> bool needs { x86.Atomic, x86.Ring0 } {
 
 /// Return 256 for a stale PID or a process that has not exited.
 @overflow(wrap)
-pub fn reap(pid: u64) -> u64 needs { x86.Atomic } {
+pub fn reap(pid: u64) -> u64 needs { x86.Atomic, x86.Mmio } {
     let record = lookup(pid, 3)
     if record == 0 { return 256 }
     if !x86.spaces.discard(pid & 1) { return 256 }
@@ -75,7 +75,7 @@ pub fn ready(slot: u64) -> u64 needs { x86.Atomic } {
 
 /// The shell owns its ready queue. Never discard a running address space.
 @overflow(wrap)
-pub fn cancel(pid: u64) -> bool needs { x86.Atomic } {
+pub fn cancel(pid: u64) -> bool needs { x86.Atomic, x86.Mmio } {
     let record = lookup(pid, 1)
     if record == 0 || !x86.spaces.discard(pid & 1) { return false }
     x86.Atomic.store(record + 8, 0)

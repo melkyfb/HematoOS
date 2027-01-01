@@ -43,3 +43,13 @@ passed QEMU evidence and broader fault coverage.
 
 Revert the exception-dispatch and process-fixture changes together if any
 existing boot or scheduler test regresses. No disk-format changes.
+
+### Follow-up fixture
+
+Retiring or cancelling a stopped process scrubs its entire bootstrap-owned extent
+before returning its bit to the pool. The fixture also exercises supervisor-only
+read, RX-page write and NX-stack execution attempts at known addresses; checks
+CR2 for each page fault, verifies the stack PTE before the NX probe, and checks
+that the retired extent is zero without modifying a distinct peer's extent.
+The existing single bootstrap owner remains responsible for creation, cancellation
+and reaping. This does not introduce a new concurrent ownership protocol.

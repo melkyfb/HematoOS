@@ -62,15 +62,24 @@ pub fn acquire(slot: u64) -> bool needs { x86.Mmio, x86.Atomic } {
 }
 
 @overflow(wrap)
-pub fn discard(slot: u64) -> bool needs { x86.Atomic } {
+pub fn discard(slot: u64) -> bool needs { x86.Atomic, x86.Mmio } {
     if slot >= 2 { return false }
     let root = x86.Atomic.load(143624 + slot * 8)
     if root < 327680 || root >= 524288 { return false }
     loop (base: u64 = 327680, bit: u64 = 1) {
         if base > root { return false }
         if base == root {
+            let free = x86.Atomic.load(143616)
+            if (free & bit) != 0 || free > 255 { return false }
+            // Only the bootstrap owner may discard a stopped/never-run slot.
+            // Clear page tables, stack and private data before publishing free.
+            loop (p: u64 = root) {
+                if p == root + 24576 { break }
+                x86.Mmio.write64(p, 0)
+                continue(p + 8)
+            }
             x86.Atomic.store(143624 + slot * 8, 0)
-            x86.Atomic.store(143616, x86.Atomic.load(143616) | bit)
+            x86.Atomic.store(143616, free | bit)
             return true
         }
         continue(base + 24576, bit << 1)
