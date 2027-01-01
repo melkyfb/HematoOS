@@ -39,10 +39,17 @@ pub fn init() -> bool needs { x86.Mmio, x86.Ring0 } {
     true
 }
 
+fn valid_limit(limit: u64) -> bool {
+    limit >= 6307840 && limit <= 8388608 && (limit & 4095) == 0
+}
+
 @overflow(wrap)
 fn span(block: u64) -> u64 needs { x86.Mmio } {
+    let limit = x86.Mmio.read64(22032)
+    if !valid_limit(limit) || block < 6291456 || block >= limit || (block & 15) != 0 { return 0 }
+    if limit - block < 32 { return 0 }
     let length = x86.Mmio.read64(block)
-    if length < 32 || (length & 15) != 0 || length > x86.Mmio.read64(22032) - block { return 0 }
+    if length < 32 || (length & 15) != 0 || length > limit - block || x86.Mmio.read64(block + 8) > 1 { return 0 }
     length
 }
 
@@ -61,7 +68,7 @@ fn clear_payload(block: u64, length: u64) needs { x86.Mmio } {
 /// Zero the entire allocated payload before returning it to the caller.
 @overflow(wrap)
 pub fn allocate(size: u64) -> u64 needs { x86.Mmio, x86.Ring0 } {
-    if size == 0 || size > 2097136 { return 0 }
+    if size == 0 || size > 2097136 || !valid_limit(x86.Mmio.read64(22032)) { return 0 }
     let need = (size + 31) & 18446744073709551600
     loop (block: u64 = 6291456) {
         let limit = x86.Mmio.read64(22032)
@@ -99,7 +106,8 @@ pub fn allocate(size: u64) -> u64 needs { x86.Mmio, x86.Ring0 } {
 /// Locate the exact payload boundary, scrub the live payload and merge free neighbors.
 @overflow(wrap)
 pub fn release(pointer: u64) -> bool needs { x86.Mmio } {
-    if pointer < 6291472 || pointer >= x86.Mmio.read64(22032) || (pointer & 15) != 0 { return false }
+    let limit = x86.Mmio.read64(22032)
+    if !valid_limit(limit) || pointer < 6291472 || pointer >= limit || (pointer & 15) != 0 { return false }
     loop (block: u64 = 6291456, previous: u64 = 0) {
         if block >= pointer { return false }
         let length = span(block)
