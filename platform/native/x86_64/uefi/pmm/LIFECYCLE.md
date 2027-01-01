@@ -15,3 +15,7 @@ The original two-slot milestone is superseded by the PMM8 fixture. Blood selects
 ## Full 64-frame extent
 
 PMM64 supersedes the eight-frame aperture. The bridge exposes precisely the 256 KiB already validated by Blood, including bit 63, and rejects the first byte beyond it. The boot test exhausts the bitmap, recycles the highest frame, scrubs all 64 pages, then claims two disjoint aligned 16-frame runs and verifies one can be retired without changing the other. Run selection is serialized in Blood; the bridge still claims and releases individual frames and a failed scrub fails the boot rather than rolling back a partial run. This is not a multi-extent allocator or a concurrent allocation API.
+
+## Two-extent PMM128
+
+The highest two nonoverlapping aligned 256 KiB extents are selected independently from the same final map. Each must be covered by exactly one conventional descriptor and neither may overlap a reserved descriptor. They may be adjacent or lie in the same descriptor; this is not NUMA discovery. The bridge accepts exactly two registered bases, rejects duplicates and a third registration, and selects the bitmap from the full physical address before touching RAM. The smoke retains the original PMM64 checks and claims 128 pages across both ranges simultaneously, verifies different markers at equal bitmap positions, and verifies release/reclaim isolation. Failed scrubbing pins the frame and fails the smoke. No runtime allocator concurrency, reclaim of firmware memory, or arbitrary physical address exposure is implied.
