@@ -35,7 +35,7 @@ llvm-dis "$scratch/live.bc" -o "$scratch/live.ll"
 # exact allowlist for the firmware metadata accessors.
 forbidden='^(@|module asm)|[[:space:]](asm|float|double|half|ptr|invoke|callbr|inttoptr|ptrtoint|alloca|load|store|atomicrmw|cmpxchg)\b|<[0-9]+ x |call .*%[^ (]+\('
 if grep -m 1 -E "$forbidden" "$scratch/live.ll" >&2; then exit 1; fi
-allowed='^declare (noundef )?i64 @hemo_efi_(map_bytes|descriptor_stride|descriptor_version|stack_base|phase)\(\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_descriptor_word\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_claim\(i64( noundef)?\)( #[0-9]+)?$'
+allowed='^declare (noundef )?i64 @hemo_efi_(map_bytes|descriptor_stride|descriptor_version|stack_base|phase)\(\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_(descriptor_word|mark)\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_(claim|release|word)\(i64( noundef)?\)( #[0-9]+)?$'
 if grep '^declare ' "$scratch/live.ll" | grep -vE "$allowed"; then
     echo 'Unexpected EFI dependency or signature' >&2
     exit 1
@@ -80,9 +80,9 @@ timeout 45s qemu-system-x86_64 -machine q35 -accel tcg -m 128M -nodefaults \
     -drive if=pflash,format=raw,file="$scratch/vars.fd" \
     -drive if=virtio,format=raw,readonly=on,file="fat:ro:$scratch/esp" \
     -debugcon file:"$scratch/debug" || status=$?
-if [[ $status != 124 ]] || ! printf PMM1 | cmp - "$scratch/debug"; then
+if [[ $status != 124 ]] || ! printf PMM2 | cmp - "$scratch/debug"; then
     echo "UEFI smoke failed: QEMU status $status; synthetic diagnostic bytes:" >&2
     if [[ -f "$scratch/debug" ]]; then od -An -tx1 "$scratch/debug" >&2; fi
     exit 1
 fi
-echo 'PASS: Blood claimed and scrubbed exactly one live conventional UEFI RAM page after exit'
+echo 'PASS: Blood claimed, isolated, scrubbed and recycled two live conventional UEFI RAM pages after exit'

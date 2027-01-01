@@ -1,5 +1,5 @@
 # Experimental x64 UEFI application boundary. Microsoft x64 ABI.
-# Only one fixed-size LoaderData allocation and a diagnostic byte port.
+# One fixed-size LoaderData allocation and a two-slot frame experiment.
 # Only for disposable QEMU/OVMF guests; never install on a real EFI partition.
 .section .text
 .globl efi_main
@@ -115,14 +115,14 @@ exited:
     outb %al, $0xe9
     mov $77, %al
     outb %al, $0xe9
-    mov $49, %al
+    mov $50, %al
     outb %al, $0xe9
 halt:
     cli
 1:  hlt
     jmp 1b
 
-# Only the validated Blood policy can request one private conventional page
+# Only the validated Blood policy may request two conventional pages
 # after exit, in this QEMU-only identity-mapped RAM window.
 .globl hemo_efi_phase
 hemo_efi_phase:
@@ -131,40 +131,116 @@ hemo_efi_phase:
 .globl hemo_efi_claim
 hemo_efi_claim:
     cmpq $1, phase(%rip)
-    jne claim_bad
-    cmpq $0, owned_page(%rip)
-    jne claim_bad
+    jne frame_bad
     cmp $4194304, %rcx
-    jb claim_bad
+    jb frame_bad
     cmp $134213632, %rcx
-    ja claim_bad
+    ja frame_bad
     test $4095, %rcx
-    jnz claim_bad
-    push %rdi
-    mov %rcx, %rdi
-    mov %rcx, owned_page(%rip)
-    movabs $0x48454d4f504d4d31, %rax
-    mov %rax, (%rdi)
-    mov %rax, 4088(%rdi)
+    jnz frame_bad
+    cmp %rcx, owned_page(%rip)
+    je frame_bad
+    cmp %rcx, owned_second(%rip)
+    je frame_bad
+    lea owned_page(%rip), %r8
+    cmpq $0, (%r8)
+    je claim_slot
+    lea owned_second(%rip), %r8
+    cmpq $0, (%r8)
+    jne frame_bad
+claim_slot:
+    # Reserve before touching physical memory; on failure pin the slot.
+    mov %rcx, (%r8)
+    mov %rcx, %r10
+    movabs $0x48454d4f504d4d32, %rax
+    mov %rax, (%r10)
+    mov %rax, 4088(%r10)
     mfence
-    cmp %rax, (%rdi)
-    jne scrub_bad
-    cmp %rax, 4088(%rdi)
-    jne scrub_bad
+    cmp %rax, (%r10)
+    jne frame_bad
+    cmp %rax, 4088(%r10)
+    jne frame_bad
+    jmp scrub_frame
+
+.globl hemo_efi_release
+hemo_efi_release:
+    cmpq $1, phase(%rip)
+    jne frame_bad
+    test %rcx, %rcx
+    jz frame_bad
+    lea owned_page(%rip), %r8
+    cmp %rcx, (%r8)
+    je release_slot
+    lea owned_second(%rip), %r8
+    cmp %rcx, (%r8)
+    jne frame_bad
+release_slot:
+    mov %rcx, %r10
+    # The release path clears the slot only after all 512 words read zero.
+    push %rdi
+    mov %r10, %rdi
     xor %eax, %eax
     mov $512, %ecx
     rep stosq
-    mov owned_page(%rip), %rdi
+    mfence
+    mov %r10, %rdi
     mov $512, %ecx
     repe scasq
     jne scrub_bad
+    movq $0, (%r8)
+    jmp scrub_ok
+scrub_frame:
+    push %rdi
+    mov %r10, %rdi
+    xor %eax, %eax
+    mov $512, %ecx
+    rep stosq
+    mfence
+    mov %r10, %rdi
+    mov $512, %ecx
+    repe scasq
+    jne scrub_bad
+scrub_ok:
     pop %rdi
     mov $1, %eax
     ret
 scrub_bad:
     pop %rdi
-claim_bad:
+frame_bad:
     xor %eax, %eax
+    ret
+
+# Access only the first word of an owned nonzero frame; no arbitrary offset.
+.globl hemo_efi_mark
+hemo_efi_mark:
+    cmpq $1, phase(%rip)
+    jne frame_bad
+    test %rcx, %rcx
+    jz frame_bad
+    cmp %rcx, owned_page(%rip)
+    je mark_word
+    cmp %rcx, owned_second(%rip)
+    jne frame_bad
+mark_word:
+    mov %rdx, (%rcx)
+    mov $1, %eax
+    ret
+
+.globl hemo_efi_word
+hemo_efi_word:
+    cmpq $1, phase(%rip)
+    jne word_bad
+    test %rcx, %rcx
+    jz word_bad
+    cmp %rcx, owned_page(%rip)
+    je read_word
+    cmp %rcx, owned_second(%rip)
+    jne word_bad
+read_word:
+    mov (%rcx), %rax
+    ret
+word_bad:
+    mov $-1, %rax
     ret
 
 .globl hemo_efi_stack_base
@@ -254,4 +330,6 @@ stack_base:
 phase:
     .space 8
 owned_page:
+    .space 8
+owned_second:
     .space 8

@@ -1,7 +1,7 @@
 namespace pmmsmoke
 
 /// Inspect real firmware descriptors before and after ExitBootServices.
-/// Count conventional candidates but do not claim, map or reclaim RAM.
+/// Validate two independent conventional candidates and exercise their lifecycle.
 /// 2^52 is a conservative representational ceiling, not a CPUID result.
 @overflow(wrap)
 pub fn main() -> u8 {
@@ -43,6 +43,16 @@ pub fn main() -> u8 {
             continue(i + 1, if next > best { next } else { best })
         }
         if page == 0 { return 77 }
+        let second = loop (i: u64 = 0, best: u64 = 0) {
+            if i == count { break best }
+            let kind = firmware.Handoff.descriptor_word(i, 0)
+            let base = firmware.Handoff.descriptor_word(i, 1)
+            let pages = firmware.Handoff.descriptor_word(i, 2)
+            let attrs = firmware.Handoff.descriptor_word(i, 3)
+            let next = core.uefi_pmm.candidate(kind, base, pages, attrs, 4194304, page, limit)
+            continue(i + 1, if next > best { next } else { best })
+        }
+        if second == 0 || second >= page { return 77 }
         let unique = loop (i: u64 = 0, hits: u64 = 0) {
             if i == count { break hits == 1 }
             let base = firmware.Handoff.descriptor_word(i, 1)
@@ -52,12 +62,31 @@ pub fn main() -> u8 {
             continue(i + 1, hits + (if overlap { 1 } else { 0 }))
         }
         if !unique { return 77 }
+        let unique_second = loop (i: u64 = 0, hits: u64 = 0) {
+            if i == count { break hits == 1 }
+            let base = firmware.Handoff.descriptor_word(i, 1)
+            let pages = firmware.Handoff.descriptor_word(i, 2)
+            let overlap = core.uefi_pmm.overlaps(second, base, pages, limit)
+            if overlap && !core.boot.conventional_candidate(firmware.Handoff.descriptor_word(i, 0), base, pages, firmware.Handoff.descriptor_word(i, 3), limit) { return 77 }
+            continue(i + 1, hits + (if overlap { 1 } else { 0 }))
+        }
+        if !unique_second { return 77 }
         let phase = firmware.Handoff.phase()
+        let denied: u64 = 18446744073709551615
         if phase == 0 {
-            if firmware.Handoff.claim(page) != 0 { return 77 }
+            if firmware.Handoff.claim(page) != 0 || firmware.Handoff.release(page) != 0 || firmware.Handoff.mark(page, 11) != 0 || firmware.Handoff.word(page) != denied { return 77 }
             return 85
         }
         if phase != 1 || firmware.Handoff.claim(page + 1) != 0 || firmware.Handoff.claim(page) != 1 || firmware.Handoff.claim(page) != 0 { return 77 }
+        if firmware.Handoff.claim(second) != 1 || firmware.Handoff.claim(second) != 0 { return 77 }
+        if firmware.Handoff.word(page) != 0 || firmware.Handoff.word(second) != 0 { return 77 }
+        if firmware.Handoff.mark(page, 11) != 1 || firmware.Handoff.mark(second, 22) != 1 { return 77 }
+        if firmware.Handoff.word(page) != 11 || firmware.Handoff.word(second) != 22 { return 77 }
+        if firmware.Handoff.release(page + 1) != 0 || firmware.Handoff.mark(page + 1, 99) != 0 || firmware.Handoff.word(page + 1) != denied { return 77 }
+        if firmware.Handoff.release(page) != 1 || firmware.Handoff.release(page) != 0 || firmware.Handoff.word(page) != denied { return 77 }
+        if firmware.Handoff.mark(page, 99) != 0 || firmware.Handoff.word(second) != 22 { return 77 }
+        if firmware.Handoff.claim(page) != 1 || firmware.Handoff.word(page) != 0 || firmware.Handoff.word(second) != 22 { return 77 }
+        if firmware.Handoff.release(second) != 1 || firmware.Handoff.release(page) != 1 || firmware.Handoff.word(second) != denied || firmware.Handoff.word(page) != denied { return 77 }
         85
     }
 }
