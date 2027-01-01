@@ -46,7 +46,19 @@ fn span(block: u64) -> u64 needs { x86.Mmio } {
     length
 }
 
+/// Scrub the entire aligned payload, including padding, without touching headers.
+/// The caller owns the mapped block and has validated its span.
+@overflow(wrap)
+fn clear_payload(block: u64, length: u64) needs { x86.Mmio } {
+    loop (offset: u64 = 16) {
+        if offset == length { break }
+        x86.Mmio.write64(block + offset, 0)
+        continue(offset + 8)
+    }
+}
+
 /// First fit with a minimum split of one header and one aligned payload.
+/// Zero the entire allocated payload before returning it to the caller.
 @overflow(wrap)
 pub fn allocate(size: u64) -> u64 needs { x86.Mmio, x86.Ring0 } {
     if size == 0 || size > 2097136 { return 0 }
@@ -70,11 +82,13 @@ pub fn allocate(size: u64) -> u64 needs { x86.Mmio, x86.Ring0 } {
             continue(block)
         }
         if length >= need && free {
-            if length - need >= 32 {
-                x86.Mmio.write64(block + need, length - need)
-                x86.Mmio.write64(block + need + 8, 0)
-                x86.Mmio.write64(block, need)
+            let allocated = if length - need >= 32 { need } else { length }
+            if allocated != length {
+                x86.Mmio.write64(block + allocated, length - allocated)
+                x86.Mmio.write64(block + allocated + 8, 0)
+                x86.Mmio.write64(block, allocated)
             }
+            clear_payload(block, allocated)
             x86.Mmio.write64(block + 8, 1)
             return block + 16
         }
@@ -82,7 +96,7 @@ pub fn allocate(size: u64) -> u64 needs { x86.Mmio, x86.Ring0 } {
     }
 }
 
-/// Locate the exact payload boundary and merge free neighbors on both sides.
+/// Locate the exact payload boundary, scrub the live payload and merge free neighbors.
 @overflow(wrap)
 pub fn release(pointer: u64) -> bool needs { x86.Mmio } {
     if pointer < 6291472 || pointer >= x86.Mmio.read64(22032) || (pointer & 15) != 0 { return false }
@@ -94,7 +108,12 @@ pub fn release(pointer: u64) -> bool needs { x86.Mmio } {
         if block + 16 == pointer {
             if x86.Mmio.read64(block + 8) != 1 { return false }
             let start = if previous != 0 && x86.Mmio.read64(previous + 8) == 0 { previous } else { block }
-            let end = if next < x86.Mmio.read64(22032) && x86.Mmio.read64(next + 8) == 0 { next + span(next) } else { next }
+            let end = if next < x86.Mmio.read64(22032) {
+                let next_length = span(next)
+                if next_length == 0 { return false }
+                if x86.Mmio.read64(next + 8) == 0 { next + next_length } else { next }
+            } else { next }
+            clear_payload(block, length)
             x86.Mmio.write64(start, end - start)
             x86.Mmio.write64(start + 8, 0)
             return true

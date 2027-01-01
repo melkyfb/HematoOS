@@ -174,8 +174,17 @@ on the boot CPU. The heap is explicit and independent of hosted allocation.
 
 Allocation returns a 16-byte-aligned address or zero. The maximum payload
 is 2097136 bytes when sufficient frames are available. First fit splits free blocks and release coalesces adjacent
-space. Only live allocation starts can be released. The caller must respect
-bounds, initialize payloads and prevent use after free.
+space. Only live allocation starts can be released. Allocation clears the
+entire aligned payload before returning it, including padding and any stale
+internal headers in a coalesced block. Release clears the live payload
+before making the block reusable. The writes use the existing volatile
+64-bit memory service. The system fixture checks reuse, padding, adjacent
+live blocks, unsplittable padding, corrupt adjacent metadata, coalescing and
+multi-page allocation/release. These controls
+apply only to this single-owner experimental heap; they do not establish
+general memory safety, physical-frame sanitization, or resistance to
+arbitrary kernel memory corruption. The caller must still respect bounds,
+initialize typed values and prevent use after free.
 
 The system disk emits HEAPVMAP with 64 MiB and 8 MiB in QEMU. At 4 MiB
 the sample expects no eligible frames and emits 2 after checking exhaustion.
