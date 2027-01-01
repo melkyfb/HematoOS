@@ -40,6 +40,30 @@ bios_boot() {
     printf 'PASS: BIOS disk %s returned %q on port 0xe9\n' "${3:-$2}" "$2"
 }
 bios_boot "$tmp/kernel.elf" C
+# A valid kernel occupying the entire original 48 KiB window must coexist
+# with the maximum 12 KiB user payload; the user length starts after it.
+cp "$tmp/kernel.elf" "$tmp/large-kernel.elf"
+truncate -s 49152 "$tmp/large-kernel.elf"
+printf 'user-test' > "$tmp/max-user"
+truncate -s 12288 "$tmp/max-user"
+./disk --user "$tmp/max-user" "$tmp/large-kernel.elf" "$tmp/large-user.img"
+python3 - "$tmp/large-user.img" "$tmp/large-kernel.elf" "$tmp/max-user" <<'PY'
+import pathlib, struct, sys
+image, kernel, user = (pathlib.Path(p).read_bytes() for p in sys.argv[1:])
+assert image[512:512+49152] == kernel
+assert struct.unpack_from("<Q", image, 512+49152)[0] == len(user)
+assert image[512+49152+8:512+49152+8+len(user)] == user
+PY
+# The trusted sample ignores the user payload; check that the larger
+# BIOS read and relocation still reach the correct kernel entry.
+: > "$tmp/log"
+status=0
+timeout 4s qemu-system-x86_64 "${args[@]}" -accel tcg -m 64M -nodefaults \
+    -display none -no-reboot -nic none -boot c \
+    -drive file="$tmp/large-user.img",format=raw,if=ide -debugcon file:"$tmp/log" || status=$?
+[[ $status == 124 ]]
+printf C | cmp - "$tmp/log"
+echo 'PASS: full kernel staging with maximum user ELF'
 sed 's/0x200000/0x280000/' kernel.ld > "$tmp/relocated.ld"
 ./build "$src" "$tmp/moved" "$tmp/relocated.ld"
 bios_boot "$tmp/moved" B

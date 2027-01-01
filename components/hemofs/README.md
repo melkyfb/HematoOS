@@ -22,3 +22,14 @@ in a fresh hosted Blood verifier. The Python harness only transports fixture
 bytes and provides an independent CRC oracle. This is not a real volume,
 block device, recursive index, on-disk ABI, power-failure simulation or
 authenticated journal. The format is private to the fixture.
+
+## File-backed directory page fixture
+
+A two-entry directory binds case-sensitive short ASCII names to typed object
+IDs and generations. It rejects separators, dot traversal, NUL holes,
+duplicate names and object aliases, and direct self-reference. Separate CRC
+domains bind the parent, page generation, payload and successor commit.
+The file-backed harness writes and fsyncs records, then opens each in a new
+Blood verifier. This is a reference fixture, not a mounted directory tree;
+recursive cycle checks, Unicode NFC, permissions, longer names and the real
+block-backed index remain open.
