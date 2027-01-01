@@ -1,0 +1,41 @@
+namespace hemodesktop.compositor
+
+/// Translate a nonnegative screen coordinate to a signed-origin window axis.
+/// UINT64_MAX is outside the window. Handle INT64_MIN without signed overflow.
+@overflow(wrap)
+pub fn local_axis(screen: u64, origin: i64, extent: u64) -> u64 {
+    if extent == 0 { return 18446744073709551615 }
+    let local = if origin >= 0 {
+        let start = origin.to_u64()
+        if screen < start { return 18446744073709551615 }
+        screen - start
+    } else {
+        let hidden = (0 - (origin + 1)).to_u64() + 1
+        if screen > 18446744073709551615 - hidden { return 18446744073709551615 }
+        screen + hidden
+    }
+    if local < extent { local } else { 18446744073709551615 }
+}
+
+/// A visible pixel must map to a bounded source offset, not stride padding.
+pub fn source_offset(x: u64, y: u64, left: i64, top: i64, width: u64, height: u64, stride: u64, bytes: u64) -> u64 {
+    let sx = local_axis(x, left, width)
+    let sy = local_axis(y, top, height)
+    hemodesktop.surface.pixel_offset(width, height, stride, bytes, sx, sy)
+}
+
+/// Two-window reference composition and hit testing. Layer 2 wins an equal-z
+/// tie. Callers supply independently validated visibility/backing offsets.
+pub fn top_layer(a_offset: u64, a_z: u64, b_offset: u64, b_z: u64) -> u64 {
+    let a_visible = a_offset != 18446744073709551615
+    let b_visible = b_offset != 18446744073709551615
+    if b_visible && (!a_visible || b_z >= a_z) { return 2 }
+    if a_visible { 1 } else { 0 }
+}
+
+/// Reference opaque pixel selection from independently validated source pixels.
+/// No framebuffer write, buffer ownership, clipping to output or alpha blending.
+pub fn opaque_pixel(layer: u64, a: u32, b: u32, background: u32) -> u32 {
+    if layer == 1 { return a }
+    if layer == 2 { b } else { background }
+}

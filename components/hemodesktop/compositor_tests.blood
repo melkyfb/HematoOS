@@ -1,0 +1,31 @@
+namespace hemodesktop
+
+test "signed window translations clip negative origins and huge coordinates" {
+    assert compositor.local_axis(0, -2, 5) == 2
+    assert compositor.local_axis(2, -2, 5) == 4
+    assert compositor.local_axis(3, -2, 5) == 18446744073709551615
+    assert compositor.local_axis(2, 3, 5) == 18446744073709551615
+    assert compositor.local_axis(3, 3, 5) == 0
+    assert compositor.local_axis(18446744073709551615, -1, 9) == 18446744073709551615
+    assert compositor.local_axis(0, -9223372036854775807 - 1, 9223372036854775808) == 18446744073709551615
+}
+
+test "partially visible window uses correct source pixel and stride" {
+    assert compositor.source_offset(0, 0, -2, -1, 4, 3, 20, 60) == 28
+    assert compositor.source_offset(2, 0, -2, -1, 4, 3, 20, 60) == 18446744073709551615
+    assert compositor.source_offset(0, 0, -2, -1, 4, 3, 20, 59) == 18446744073709551615
+}
+
+test "two opaque windows compose and hit test in stable z order" {
+    let a = compositor.source_offset(2, 2, 0, 0, 4, 4, 16, 64)
+    let b = compositor.source_offset(2, 2, 1, 1, 4, 4, 16, 64)
+    assert a == 40
+    assert b == 20
+    assert compositor.top_layer(a, 2, b, 3) == 2
+    assert compositor.top_layer(a, 5, b, 3) == 1
+    assert compositor.top_layer(a, 3, b, 3) == 2
+    assert compositor.top_layer(a, 3, 18446744073709551615, 9) == 1
+    assert compositor.top_layer(18446744073709551615, 3, 18446744073709551615, 9) == 0
+    assert compositor.opaque_pixel(2, 4278190335, 4294901760, 0) == 4294901760
+    assert compositor.opaque_pixel(0, 4278190335, 4294901760, 0) == 0
+}

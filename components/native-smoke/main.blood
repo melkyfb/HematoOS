@@ -2,6 +2,7 @@ namespace smoke
 
 /// Exercise the actual portable packages in a freestanding ELF. Inputs come
 /// from the QEMU debug device instead of being compile-time constants.
+@overflow(wrap)
 pub fn main() -> u8 {
     provide { x86.Ports } {
         let state = x86.Ports.in8(233).to_u64()
@@ -13,6 +14,12 @@ pub fn main() -> u8 {
         let rights = x86.Ports.in8(233).to_u64()
         if !hemoguard.authority.permits(5, rights) { return 71 }
         if hemoguard.authority.permits(1, rights) { return 69 }
+        let cut = x86.Ports.in8(233).to_u64()
+        if hemofs.blocksim.recover(hemofs.blocksim.crash_image(cut, 0)) != 1 { return 66 }
+        if hemofs.blocksim.recover(hemofs.blocksim.crash_image(cut + 1, 0)) != 2 { return 67 }
+        if hemodesktop.compositor.local_axis(x, -2, 8) != 7 { return 86 }
+        if !hemoguard.task.proposal_matches(1, 1, 2, 2, rights, 5) { return 84 }
+        if hemoguard.task.transition_allowed(9, 6, true, true, true, true) { return 82 }
         75
     }
 }
