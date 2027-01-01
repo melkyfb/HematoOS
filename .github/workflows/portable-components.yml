@@ -30,3 +30,9 @@ jobs:
         run: |
           export PATH="/usr/lib/llvm-23/bin:$PATH"
           components/verify
+      - name: Verify freestanding component smoke image
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
+          export PATH="/usr/lib/llvm-23/bin:$PATH" BLOOD_SOURCE="$PWD/toolchain"
+          components/verify-native

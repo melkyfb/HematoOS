@@ -20,6 +20,12 @@ runs the hosted Blood test harness. The CI workflow uses the pinned Blood toolin
 and LLVM 23 consistent with the current native verification setup. A successful
 hosted test run is not proof of freestanding parity or production safety.
 
+`components/verify-native` builds the pinned fork, compiles a smoke kernel using
+these same source files (excluding the hosted test harness), inspects the ELF for
+undefined symbols, and boots a synthetic BIOS disk in QEMU with positive and
+negative runtime inputs from the debug console. This checks the freestanding
+compiler/link path and a narrow runtime slice, not full native test parity.
+
 Next steps: introduce a synthetic flush-aware block device with crash injection,
 a bounded offscreen compositor fixture, and a mock AgentProvider whose proposals
 are passed to a trusted broker. Reviews and relevant ADRs are required before
