@@ -1,0 +1,38 @@
+namespace hemofs
+
+test "create regular file refuses stale generation collision and full directory" {
+    let a = directory.reference(10, 1, 1)
+    let b = directory.reference(11, 1, 1)
+    let empty = directory.checksum(7, 1, 0, 0, 0, 0)
+    assert mutation.plan(7, 1, 0, 0, 0, 0, empty, 1, 1, 65, a, 0) == 1
+    assert mutation.field(7, 1, 0, 0, 0, 0, empty, 1, 1, 65, a, 0, 0) == 65
+    assert mutation.field(7, 1, 0, 0, 0, 0, empty, 1, 1, 65, a, 0, 1) == a
+    assert mutation.plan(7, 1, 0, 0, 0, 0, empty, 2, 1, 65, a, 0) == 0
+    let one = directory.checksum(7, 2, 65, a, 0, 0)
+    assert mutation.plan(7, 2, 65, a, 0, 0, one, 2, 1, 66, b, 0) == 2
+    assert mutation.plan(7, 2, 65, a, 0, 0, one, 2, 1, 65, b, 0) == 0
+    assert mutation.plan(7, 2, 65, a, 0, 0, one, 2, 1, 66, a, 0) == 0
+    let full = directory.checksum(7, 3, 65, a, 66, b)
+    assert mutation.plan(7, 3, 65, a, 66, b, full, 3, 1, 67, directory.reference(12, 1, 1), 0) == 0
+}
+
+test "unlink compacts a directory and rename retains exact object generation" {
+    let a = directory.reference(10, 1, 1)
+    let b = directory.reference(11, 2, 1)
+    let old = directory.checksum(7, 3, 65, a, 66, b)
+    assert mutation.field(7, 3, 65, a, 66, b, old, 3, 2, 65, a, 0, 0) == 66
+    assert mutation.field(7, 3, 65, a, 66, b, old, 3, 2, 65, a, 0, 1) == b
+    assert mutation.field(7, 3, 65, a, 66, b, old, 3, 2, 65, a, 0, 2) == 0
+    assert mutation.field(7, 3, 65, a, 66, b, old, 3, 2, 65, a, 0, 3) == 0
+    assert mutation.plan(7, 3, 65, a, 66, b, old, 3, 2, 66, directory.reference(11, 1, 1), 0) == 0
+    assert mutation.plan(7, 3, 65, a, 66, b, old, 3, 3, 65, a, 66) == 0
+    assert mutation.plan(7, 3, 65, a, 66, b, old, 3, 3, 65, a, 47) == 0
+    let new_name = mutation.field(7, 3, 65, a, 66, b, old, 3, 3, 65, a, 67, 0)
+    let new_target = mutation.field(7, 3, 65, a, 66, b, old, 3, 3, 65, a, 67, 1)
+    assert new_name == 67 && new_target == a
+    let next = directory.checksum(7, 4, new_name, new_target, 66, b)
+    assert directory.recover(7, 3, 65, a, 66, b, old, 4, new_name, new_target, 66, b, next, 0) == 1
+    assert directory.recover(7, 3, 65, a, 66, b, old, 4, new_name, new_target, 66, b, next, directory.commit_tag(7, 4, next)) == 2
+    assert directory.lookup(7, 4, new_name, new_target, 66, b, next, 65) == 0
+    assert directory.lookup(7, 4, new_name, new_target, 66, b, next, 67) == a
+}
