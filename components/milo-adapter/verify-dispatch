@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# SQLite is a host-side transactional test fixture, not a kernel dependency.
+set -euo pipefail
+cd "$(dirname "$0")"
+unset BLOOD_DB BLOOD_STD_STORE
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p "$scratch/workspace/"{hemoguard,dispatchfixture}
+cp ../hemoguard/{package,authority,task,supervisor,dispatch}.blood "$scratch/workspace/hemoguard/"
+cp dispatch-fixture/*.blood "$scratch/workspace/dispatchfixture/"
+printf '%s\n' 'Workspace { members: ["hemoguard", "dispatchfixture"] }' > "$scratch/workspace/workspace.blood"
+(cd "$scratch/workspace/dispatchfixture"; blood build dispatchfixture.main -o "$scratch/verify")
+python3 - "$scratch" <<'PY'
+import json, pathlib, sqlite3, subprocess, sys
+root = pathlib.Path(sys.argv[1])
+db = root / "tasks.db"
+mask = (1 << 64)-1
+ready, running, unknown = (10<<8)|5, (11<<8)|6, (12<<8)|9
+def open_db():
+    c = sqlite3.connect(db)
+    c.execute("PRAGMA journal_mode=WAL")
+    c.execute("PRAGMA synchronous=FULL")
+    return c
+with open_db() as c:
+    c.execute("CREATE TABLE task (id INTEGER PRIMARY KEY, value INTEGER NOT NULL, fence INTEGER NOT NULL)")
+    c.execute("INSERT INTO task VALUES (2, ?, 4)", (ready,))
+def attempt(expected, worker, generation, approval=99, expiry=100, mode=0, commit=None, rollback=False):
+    c = open_db()
+    try:
+        c.execute("BEGIN IMMEDIATE")
+        record, trusted_fence = c.execute("SELECT value,fence FROM task WHERE id=2").fetchone()
+        current = trusted_fence + 1 if mode == 1 else trusted_fence
+        envelope = [record, record^mask, expected, worker, generation, current, approval, expiry, mode]
+        proc = subprocess.run([str(root/"verify")], input=json.dumps(envelope).encode(), capture_output=True, timeout=10)
+        if commit is None:
+            assert proc.returncode != 0 and not proc.stdout
+        else:
+            assert proc.returncode == 0 and proc.stdout == (b"RUNNING" if mode == 0 else b"UNKNOWN"), proc.stderr
+            changed = c.execute("UPDATE task SET value=?,fence=? WHERE id=2 AND value=? AND fence=?", (commit,current,record,trusted_fence))
+            assert changed.rowcount == 1
+        if rollback:
+            c.rollback()
+        else:
+            c.commit()
+    finally:
+        c.close()
+def check(value,fence):
+    with open_db() as c:
+        assert c.execute("SELECT value,fence FROM task WHERE id=2").fetchone() == (value,fence)
+attempt(10,7,3)
+attempt(10,7,4,approval=98)
+attempt(10,7,4,expiry=50)
+attempt(10,7,4,commit=running,rollback=True)
+check(ready,4)
+attempt(10,7,4,commit=running)
+check(running,4)
+attempt(10,7,4)
+attempt(11,7,4,mode=1,commit=unknown)
+check(unknown,5)
+attempt(10,7,4)
+attempt(12,7,5,mode=1)
+print("PASS: transactional CAS, rollback, stale lease, approval, fenced UNKNOWN and no duplicate dispatch")
+PY

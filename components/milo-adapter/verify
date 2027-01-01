@@ -19,6 +19,7 @@ if printf '[]' | "$scratch/verify-response" > "$scratch/rejected"; then exit 1; 
 test ! -s "$scratch/rejected"
 echo 'PASS: Blood verifier accepts the fixture, rejects malformed reply'
 "$here/verify-supervisor"
+"$here/verify-dispatch"
 if [[ -z ${MILO_SOURCE:-} ]]; then
     echo 'SKIP: real Milo M0 CLI (set MILO_SOURCE to a trusted built checkout)'
     exit 0

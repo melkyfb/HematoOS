@@ -1,0 +1,5 @@
+Package {
+    name: "dispatchfixture"
+    entry: "dispatchfixture.main"
+    deps: [Dep { name: "hemoguard" }]
+}
