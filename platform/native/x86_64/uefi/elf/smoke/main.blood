@@ -15,8 +15,8 @@ pub fn main() -> u8 {
         let stack = firmware.Handoff.stack_base()
         let stack_end = core.boot.page_end(stack, 4, limit)
         if stack == 0 || stack_end == 0 { return 77 }
-        let candidate = loop (i: u64 = 0, found: bool = false, owners: u64 = 0, code_owners: u64 = 0) {
-            if i == count { break found && owners == 1 && code_owners == 1 }
+        let candidate = loop (i: u64 = 0, found: bool = false, owners: u64 = 0, code_owners: u64 = 0, data_owners: u64 = 0) {
+            if i == count { break found && owners == 1 && code_owners == 1 && data_owners == 1 }
             let kind = firmware.Handoff.descriptor_word(i, 0)
             let base = firmware.Handoff.descriptor_word(i, 1)
             let pages = firmware.Handoff.descriptor_word(i, 2)
@@ -28,7 +28,9 @@ pub fn main() -> u8 {
             if overlap && !(kind == 2 && base <= stack && end >= stack_end && (attrs & 9223372036854775808) == 0) { return 77 }
             let code_overlap = base < 33558528 && 33554432 < end
             if code_overlap && !(kind == 1 && base <= 33554432 && end >= 33558528 && (attrs & 9223372036854775808) == 0) { return 77 }
-            continue(i + 1, found || usable, owners + (if overlap { 1 } else { 0 }), code_owners + (if code_overlap { 1 } else { 0 }))
+            let data_overlap = base < 33562624 && 33558528 < end
+            if data_overlap && !(kind == 2 && base <= 33558528 && end >= 33562624 && (attrs & 9223372036854775808) == 0) { return 77 }
+            continue(i + 1, found || usable, owners + (if overlap { 1 } else { 0 }), code_owners + (if code_overlap { 1 } else { 0 }), data_owners + (if data_overlap { 1 } else { 0 }))
         }
         if !candidate { return 77 }
         // Negative checks prove the accessor refuses the first invalid record
