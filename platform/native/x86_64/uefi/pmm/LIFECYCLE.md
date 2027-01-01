@@ -30,3 +30,15 @@ OVMF fixture requires eight extents, rejects a validated ninth, holds all
 512 pages concurrently, checks distinct markers, scrubs, reclaims and
 retires each page. This remains a boot-time bounded table, not an unbounded,
 concurrent runtime allocator or physical-hardware support.
+
+## First-fit aligned runs across the live table
+
+Read-only base/free-mask accessors enumerate the registered extents. The
+serialized Blood allocator selects an aligned contiguous run from any live
+extent and claims every page through the scrubbed bridge. Retirement checks
+the whole requested range before touching any page and rejects crossing,
+misalignment and mixed ownership. The caller owns the exact run; this is
+not a user-facing token API. The fixture exhausts all eight extents, opens a
+hole, splits and coalesces availability through bitmap updates, and checks
+other live markers before final scrub. A scrub/claim failure stops the proof;
+there is no concurrent or rollback-safe production allocator yet.
