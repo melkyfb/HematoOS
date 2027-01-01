@@ -1,0 +1,40 @@
+namespace elfsmoke
+
+/// Inspect real firmware descriptors before and after ExitBootServices.
+/// Count conventional candidates but do not claim, map or reclaim RAM.
+/// 2^52 is a conservative representational ceiling, not a CPUID result.
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { firmware.Handoff } {
+        let bytes = firmware.Handoff.map_bytes()
+        let stride = firmware.Handoff.descriptor_stride()
+        let version = firmware.Handoff.descriptor_version()
+        let count = core.boot.descriptor_count(bytes, stride, version)
+        if bytes > 65536 || count == 0 { return 77 }
+        let limit: u64 = 4503599627370496
+        let stack = firmware.Handoff.stack_base()
+        let stack_end = core.boot.page_end(stack, 4, limit)
+        if stack == 0 || stack_end == 0 { return 77 }
+        let candidate = loop (i: u64 = 0, found: bool = false, owners: u64 = 0, code_owners: u64 = 0) {
+            if i == count { break found && owners == 1 && code_owners == 1 }
+            let kind = firmware.Handoff.descriptor_word(i, 0)
+            let base = firmware.Handoff.descriptor_word(i, 1)
+            let pages = firmware.Handoff.descriptor_word(i, 2)
+            let attrs = firmware.Handoff.descriptor_word(i, 3)
+            if !core.boot.descriptor_valid(kind, base, pages, limit) { return 77 }
+            let usable = core.boot.conventional_candidate(kind, base, pages, attrs, limit)
+            let end = core.boot.page_end(base, pages, limit)
+            let overlap = base < stack_end && stack < end
+            if overlap && !(kind == 2 && base <= stack && end >= stack_end && (attrs & 9223372036854775808) == 0) { return 77 }
+            let code_overlap = base < 33558528 && 33554432 < end
+            if code_overlap && !(kind == 1 && base <= 33554432 && end >= 33558528 && (attrs & 9223372036854775808) == 0) { return 77 }
+            continue(i + 1, found || usable, owners + (if overlap { 1 } else { 0 }), code_owners + (if code_overlap { 1 } else { 0 }))
+        }
+        if !candidate { return 77 }
+        // Negative checks prove the accessor refuses the first invalid record
+        // and refuses a field outside its four-entry allowlist.
+        if firmware.Handoff.descriptor_word(count, 0) != 18446744073709551615 { return 77 }
+        if firmware.Handoff.descriptor_word(0, 4) != 18446744073709551615 { return 77 }
+        85
+    }
+}

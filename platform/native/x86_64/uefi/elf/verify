@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Experimental scalar Blood IR -> COFF -> EFI application -> OVMF smoke.
+set -euo pipefail
+export LC_ALL=C
+cd "$(dirname "$0")"
+: "${BLOOD_SOURCE:?set BLOOD_SOURCE to a clean checkout of melkyfb/blood}"
+source_dir=$(cd "$BLOOD_SOURCE" && pwd)
+pin=$(cat ../../blood.rev)
+[[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+[[ $(git -C "$source_dir" rev-parse HEAD) == "$pin" ]]
+[[ -z $(git -C "$source_dir" status --porcelain --untracked-files=normal) ]]
+unset BLOOD_TOOLCHAIN BLOOD_DB BLOOD_STD_STORE BLOOD_FS_USER BLOOD_FS_LD_SCRIPT
+export BLOOD_JOBS=${BLOOD_JOBS:-2}
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+export BLOOD_FS_COMPILER="$scratch/blood-fs"
+(cd "$source_dir"; blood build --dev blood.drive.main -o "$BLOOD_FS_COMPILER")
+export BLOOD_STD_STORE=0 PATH="$(cd ../../tools/freestanding && pwd):$PATH"
+mkdir "$scratch/workspace"
+cp -R ../../freestanding/{std,core} firmware "$scratch/workspace/"
+cp -R smoke "$scratch/workspace/elfsmoke"
+cp -R kernel "$scratch/workspace/elfkernel"
+printf '%s\n' 'Workspace { members: ["std", "core", "firmware", "elfsmoke", "elfkernel"] }' > "$scratch/workspace/workspace.blood"
+(
+    cd "$scratch/workspace/elfsmoke"
+    "$BLOOD_FS_COMPILER" check
+    "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 --emit ir -o "$scratch/ir"
+)
+grep -Fxq 'schema: blood.freestanding.ir.v1' "$scratch/ir/MANIFEST.txt"
+grep -Fxq 'target: x86_64-unknown-none-elf' "$scratch/ir/MANIFEST.txt"
+llvm-link "$scratch/ir/"*.ll -o "$scratch/linked.bc"
+opt -passes='internalize,globaldce,function(mem2reg),forceattrs,verify' -force-attribute=noredzone \
+    -internalize-public-api-list=blood_entry "$scratch/linked.bc" -o "$scratch/live.bc"
+llvm-dis "$scratch/live.bc" -o "$scratch/live.ll"
+# Same scalar-only boundary as the existing ELF target, with a distinct
+# exact allowlist for the firmware metadata accessors.
+forbidden='^(@|module asm)|[[:space:]](asm|float|double|half|ptr|invoke|callbr|inttoptr|ptrtoint|alloca|load|store|atomicrmw|cmpxchg)\b|<[0-9]+ x |call .*%[^ (]+\('
+if grep -m 1 -E "$forbidden" "$scratch/live.ll" >&2; then exit 1; fi
+allowed='^declare (noundef )?i64 @hemo_efi_(map_bytes|descriptor_stride|descriptor_version|stack_base)\(\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_descriptor_word\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$'
+if grep '^declare ' "$scratch/live.ll" | grep -vE "$allowed"; then
+    echo 'Unexpected EFI dependency or signature' >&2
+    exit 1
+fi
+for name in map_bytes descriptor_stride descriptor_version stack_base; do
+    grep -Eq "^declare (noundef )?i64 @hemo_efi_$name\\(\\)" "$scratch/live.ll"
+done
+grep -Eq '^declare (noundef )?i64 @hemo_efi_descriptor_word\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$' "$scratch/live.ll"
+opt -passes='default<O2>,verify' "$scratch/live.bc" -o "$scratch/optimized.bc"
+# This experiment retargets only audited scalar IR. Never use this conversion
+# for aggregates, pointer layouts or a general Windows/UEFI target.
+llvm-dis "$scratch/optimized.bc" -o - |
+    sed '/^target datalayout = /d; s/^target triple = .*/target triple = "x86_64-pc-windows-msvc"/' > "$scratch/coff.ll"
+llc -mtriple=x86_64-pc-windows-msvc -mcpu=x86-64 -mattr=-sse,-sse2,-mmx,-x87 \
+    -relocation-model=pic -filetype=obj "$scratch/coff.ll" -o "$scratch/smoke.obj"
+# Compile an independent Blood scalar ELF, not retargeted COFF.
+(
+    cd "$scratch/workspace/elfkernel"
+    "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 --emit ir -o "$scratch/kernel-ir"
+)
+grep -Fxq 'schema: blood.freestanding.ir.v1' "$scratch/kernel-ir/MANIFEST.txt"
+grep -Fxq 'target: x86_64-unknown-none-elf' "$scratch/kernel-ir/MANIFEST.txt"
+llvm-link "$scratch/kernel-ir/"*.ll -o "$scratch/kernel.bc"
+opt -passes='internalize,globaldce,function(mem2reg),forceattrs,verify' -force-attribute=noredzone \
+    -internalize-public-api-list=blood_entry "$scratch/kernel.bc" -o "$scratch/kernel-live.bc"
+llvm-dis "$scratch/kernel-live.bc" -o "$scratch/kernel-live.ll"
+if grep -m 1 -E "$forbidden|^declare " "$scratch/kernel-live.ll" >&2; then exit 1; fi
+opt -passes='default<O2>,verify' "$scratch/kernel-live.bc" -o "$scratch/kernel-opt.bc"
+llc -mtriple=x86_64-unknown-none-elf -mcpu=x86-64 -mattr=-sse,-sse2,-mmx,-x87 \
+    -relocation-model=static -filetype=obj "$scratch/kernel-opt.bc" -o "$scratch/kernel.o"
+ld.lld -m elf_x86_64 -z max-page-size=4096 -T kernel.ld -o "$scratch/kernel.elf" "$scratch/kernel.o"
+test -z "$(nm -u "$scratch/kernel.elf")"
+llvm-readelf -h -l "$scratch/kernel.elf"
+sha256sum "$scratch/kernel.elf"
+here="$PWD"
+(cd "$scratch"; clang --target=x86_64-pc-windows-msvc -c "$here/bridge.S" -o "$scratch/bridge.obj")
+mkdir -p "$scratch/esp/EFI/BOOT"
+efi="$scratch/esp/EFI/BOOT/BOOTX64.EFI"
+lld-link /machine:x64 /subsystem:efi_application /entry:efi_main /nodefaultlib /fixed:no /dynamicbase \
+    /opt:noref /out:"$efi" "$scratch/bridge.obj" "$scratch/smoke.obj"
+llvm-readobj --file-headers --coff-imports --coff-basereloc "$efi" > "$scratch/pe.txt"
+grep -q 'IMAGE_SUBSYSTEM_EFI_APPLICATION' "$scratch/pe.txt"
+grep -q 'DIR64' "$scratch/pe.txt"
+if grep -q '^Import {' "$scratch/pe.txt"; then exit 1; fi
+sha256sum "$efi"
+# OVMF code stays read-only. Use a fresh private variable store and an
+# emulated read-only FAT directory, never a device from the host.
+code=/usr/share/OVMF/OVMF_CODE_4M.fd
+vars=/usr/share/OVMF/OVMF_VARS_4M.fd
+if [[ ! -f "$code" || ! -f "$vars" ]]; then
+    code=/usr/share/OVMF/OVMF_CODE.fd
+    vars=/usr/share/OVMF/OVMF_VARS.fd
+fi
+test -f "$code" && test -f "$vars"
+sha256sum "$code" "$vars"
+cp "$vars" "$scratch/vars.fd"
+qemu-system-x86_64 --version
+status=0
+timeout 45s qemu-system-x86_64 -machine q35 -accel tcg -m 128M -nodefaults \
+    -display none -no-reboot -nic none -boot order=c \
+    -drive if=pflash,format=raw,readonly=on,file="$code" \
+    -drive if=pflash,format=raw,file="$scratch/vars.fd" \
+    -drive if=virtio,format=raw,readonly=on,file="fat:ro:$scratch/esp" \
+    -debugcon file:"$scratch/debug" || status=$?
+if [[ $status != 124 ]] || ! printf ELFK | cmp - "$scratch/debug"; then
+    echo "UEFI smoke failed: QEMU status $status; synthetic diagnostic bytes:" >&2
+    if [[ -f "$scratch/debug" ]]; then od -An -tx1 "$scratch/debug" >&2; fi
+    exit 1
+fi
+echo 'PASS: OVMF loaded the separate Blood ELF RX segment and invoked its SysV entry after ExitBootServices'
