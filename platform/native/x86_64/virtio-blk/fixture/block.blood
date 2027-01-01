@@ -2,7 +2,7 @@ namespace virtiosmoke.block
 
 /// Fixed transitional QEMU device and a private identity-mapped split ring.
 /// The bounded legacy queue is reset between requests. Only the private
-/// three-sector journal fixture may request OUT or FLUSH.
+/// four-sector journal/checkpoint fixture may request OUT or FLUSH.
 @overflow(wrap)
 fn descriptor(index: u64, address: u64, bytes: u32, flags: u16, next: u16) needs { x86.Mmio } {
     let slot = 3145728 + index * 16
@@ -16,9 +16,9 @@ fn descriptor(index: u64, address: u64, bytes: u32, flags: u16, next: u16) needs
 fn request(operation: u64, sector: u64, buffer: u64, writable: bool) -> bool needs { x86.Ports, x86.Cpu, x86.Mmio } {
     if operation != 0 && operation != 1 && operation != 4 { return false }
     if !writable && (operation != 0 || sector != 0 || buffer != 0) { return false }
-    if writable && (sector > 2 || (operation == 1 && sector == 0)) { return false }
-    if writable && operation != 4 && buffer != 163840 && buffer != 164352 && buffer != 164864 { return false }
-    if writable && !x86.e820.usable(163840, 1536) { return false }
+    if writable && (sector > 3 || (operation == 1 && sector == 0)) { return false }
+    if writable && operation != 4 && buffer != 163840 + sector * 512 { return false }
+    if writable && !x86.e820.usable(163840, 2048) { return false }
     x86.Ports.out32(3320, 2147491840)
     if x86.Ports.in32(3324) != 268507892 { return false }
     x86.Ports.out32(3320, 2147491856)
