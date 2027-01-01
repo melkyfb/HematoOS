@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Isolated file-backed directory commit fixture; no mounts or devices.
+set -euo pipefail
+cd "$(dirname "$0")"
+unset BLOOD_DB BLOOD_STD_STORE
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir "$scratch/source"
+cp ./*.blood directory-fixture/main.blood "$scratch/source/"
+(cd "$scratch/source"; blood build hemofs.directoryfixture.main -o "$scratch/verifier")
+python3 - "$scratch" <<'PY'
+import json, os, pathlib, struct, subprocess, sys, zlib
+root = pathlib.Path(sys.argv[1])
+def crc(*words):
+    return zlib.crc32(struct.pack("<" + "Q" * len(words), *words))
+a, b = 10 | (1 << 16) | (1 << 32), 11 | (1 << 16) | (2 << 32)
+old, new = crc(3, 7, 1, 65, a, 0, 0), crc(3, 7, 2, 65, a, 66, b)
+tag = crc(4, 7, 2, new) + 1
+baseline = [7, 1, 65, a, 0, 0, old, 2, 65, a, 66, b, new, tag]
+cases = {"committed": (baseline, b"NEW")}
+for name, index, value, expected in [
+    ("uncommitted", 13, 0, b"OLD"),
+    ("wrong-parent", 0, 8, None),
+    ("torn-name", 10, 67, None),
+    ("torn-reference", 11, b ^ 1, None),
+    ("stale-generation", 7, 1, None),
+    ("torn-commit", 13, tag ^ 1, None),
+]:
+    altered = baseline.copy()
+    altered[index] = value
+    cases[name] = altered, expected
+for name, (values, expected) in cases.items():
+    path = root / (name + ".json")
+    with path.open("xb") as out:
+        out.write(json.dumps(values).encode())
+        out.flush()
+        os.fsync(out.fileno())
+    with path.open("rb") as inp:
+        proc = subprocess.run([str(root / "verifier")], stdin=inp, capture_output=True, timeout=10)
+    if expected is None:
+        assert proc.returncode != 0 and not proc.stdout, name
+    else:
+        assert proc.returncode == 0 and proc.stdout == expected, (name, proc.stderr)
+print("PASS: persisted directory replacement, parent binding and torn record rejection")
+PY
