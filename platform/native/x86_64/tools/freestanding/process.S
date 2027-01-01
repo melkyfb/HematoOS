@@ -81,6 +81,8 @@ process_call:
     je vm_page
     cmp $19, %rax
     je vm_page
+    cmp $22, %rax
+    je vm_auto
     cmp $10, %rax
     jb 2f
     cmp $17, %rax
@@ -127,6 +129,12 @@ data_base:
 # Private anonymous-page ABI: map(18) and unmap(19) accept exactly
 # 0x403000 or 0x405000; 0x404000 is an unmapped guard page.
 # Two pre-reserved backing pages per slot; no user physical address.
+# map_any(22) takes a zero selector and returns the first vacant page.
+# The two anonymous slots and intervening unmapped guard remain unchanged.
+vm_auto:
+    test %rdi, %rdi
+    jne invalid_word
+    jmp vm_address_ok
 vm_page:
     cmp $0x403000, %rdi
     je vm_address_ok
@@ -154,6 +162,35 @@ vm_address_ok:
     jne vm_invalid
     shl $12, %r11
     lea 0x3e0000(%r11), %r9
+    cmp $22, %rax
+    jne vm_select_address
+    # Before choosing a vacancy, validate all occupied slots against the
+    # exact process-owned backing; an unexpected mapping is not free space.
+    movabs $0x8000000000000007, %r8
+    or %r9, %r8
+    mov 12312(%r10), %r11
+    test %r11, %r11
+    jz vm_auto_second
+    and $-97, %r11
+    cmp %r8, %r11
+    jne vm_invalid
+vm_auto_second:
+    add $8192, %r8
+    mov 12328(%r10), %r11
+    test %r11, %r11
+    jz vm_auto_choose
+    and $-97, %r11
+    cmp %r8, %r11
+    jne vm_invalid
+vm_auto_choose:
+    mov $18, %eax
+    mov $0x403000, %edi
+    cmpq $0, 12312(%r10)
+    je vm_select_address
+    mov $0x405000, %edi
+    cmpq $0, 12328(%r10)
+    jne vm_full
+vm_select_address:
     cmp $0x405000, %rdi
     jne vm_slot_ready
     add $8192, %r9
@@ -166,12 +203,14 @@ vm_slot_ready:
     cmpq $0, 12312(%r10)
     jne vm_exists
     # Scrub through the supervisor identity mapping before publishing PTE.
+    # Save the chosen VA separately from the original syscall selector.
+    mov %rdi, %r11
     mov %r9, %rdi
     xor %eax, %eax
     mov $512, %ecx
     rep stosq
     mov %r8, 12312(%r10)
-    mov (%rsp), %rax
+    mov %r11, %rax
     invlpg (%rax)
     jmp vm_done
 vm_unmap:
@@ -188,6 +227,9 @@ vm_unmap:
     xor %eax, %eax
     mov $512, %ecx
     rep stosq
+    jmp vm_done
+vm_full:
+    mov $-28, %rax
     jmp vm_done
 vm_exists:
     mov $-17, %rax
