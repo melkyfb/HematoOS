@@ -1,0 +1,31 @@
+namespace dispatchfixture
+
+/// Fixed, trusted synthetic transport. No actual dispatch or approval.
+priv fn verify(input: str) -> u64 fails { std.json.Bad, std.NotFound } {
+    let doc = std.json.Value.parse(input)?
+    if !doc.is_array() || doc.len() != 9 { return 0 }
+    let record = doc.at(0)?.as_u64() ?? 0
+    let seal = doc.at(1)?.as_u64() ?? 0
+    let expected = doc.at(2)?.as_u64() ?? 0
+    let worker = doc.at(3)?.as_u64() ?? 0
+    let generation = doc.at(4)?.as_u64() ?? 0
+    let current_generation = doc.at(5)?.as_u64() ?? 0
+    let approval_action = doc.at(6)?.as_u64() ?? 0
+    let expires = doc.at(7)?.as_u64() ?? 0
+    let mode = doc.at(8)?.as_u64() ?? 255
+    if mode == 0 {
+        let next = hemoguard.dispatch.begin(record, seal, expected, 1, 99, 1, approval_action, 10, expires, 50, false, worker, 7, generation, current_generation, 80, true, true, true)
+        if next == hemoguard.supervisor.snapshot(6, 11) { 1 } else { 0 }
+    } else if mode == 1 {
+        let next = hemoguard.dispatch.fenced_unknown(record, seal, generation, current_generation)
+        if next == hemoguard.supervisor.snapshot(9, 12) { 2 } else { 0 }
+    } else { 0 }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let bytes = std.sys.Stdio.read_all_bytes(4096) catch { std.sys.IoError { .. } => { return 1 } }
+    let result = verify(bytes.to_str() ?? "") ?? 0
+    if result == 0 { return 1 }
+    std.sys.Stdio.write_out(if result == 1 { "RUNNING" } else { "UNKNOWN" }) catch { std.sys.IoError { .. } => { return 1 } }
+    0
+}

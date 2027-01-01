@@ -30,3 +30,13 @@ lock, fsync and atomic replacement to persist the fixed successor, then
 starts a new Blood process to verify replay rejection. The harness is not
 a production store, real worker fence, model gateway or action executor.
 No real Milo run, service, connector, approval or effect occurs.
+
+## Transactional dispatch fixture
+
+The Blood dispatcher requires a sealed READY snapshot, exact approval identity
+and revision, unexpired grant/approval/lease, matching worker and fence. The
+host-only SQLite WAL fixture tests compare-and-set, rollback and a committed
+RUNNING snapshot, then advances a synthetic trusted fence and records UNKNOWN
+on restart. Old workers and replayed requests cannot dispatch. SQLite and the
+Python transport are verification scaffolding, not a native dependency or
+production broker. No real approval, connector, worker or effect occurs.

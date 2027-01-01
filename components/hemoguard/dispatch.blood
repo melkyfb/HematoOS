@@ -1,0 +1,19 @@
+namespace hemoguard.dispatch
+
+/// A broker-supplied grant, immutable action and live lease must all bind
+/// to the current sealed READY revision. The provider never supplies checks.
+pub fn begin(record: u64, check: u64, expected: u64, principal: u64, action: u64, approved_principal: u64, approved_action: u64, approved_revision: u64, approval_expires: u64, now: u64, revoked: bool, worker: u64, owner: u64, generation: u64, current_generation: u64, lease_expires: u64, scope_ok: bool, grant_live: bool, rights_ok: bool) -> u64 {
+    if !hemoguard.supervisor.sealed(record, check) || hemoguard.supervisor.state(record) != 5 { return 0 }
+    let approval_ok = hemoguard.authority.approval_matches(principal, action, expected, approved_principal, approved_action, approved_revision, approval_expires, now, revoked)
+    let lease_ok = hemoguard.task.lease_matches(worker, owner, generation, current_generation, lease_expires, now)
+    if !hemoguard.authority.protected_dispatch(scope_ok, grant_live, rights_ok, approval_ok, lease_ok) { return 0 }
+    hemoguard.supervisor.transition(record, expected, 6, lease_ok, true, false, false)
+}
+
+/// No uncertain effect may be retried merely because the lease expired.
+/// A trusted store must advance its fencing generation before recovery.
+pub fn fenced_unknown(record: u64, check: u64, previous_generation: u64, current_generation: u64) -> u64 {
+    if !hemoguard.supervisor.sealed(record, check) || previous_generation == 0 || current_generation <= previous_generation { return 0 }
+    let next = hemoguard.supervisor.restart(record, true)
+    if hemoguard.supervisor.state(next) == 9 && next != record { next } else { 0 }
+}
