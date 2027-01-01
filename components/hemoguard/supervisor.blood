@@ -1,0 +1,78 @@
+namespace hemoguard.supervisor
+
+/// Private reference record: low byte state, upper 56 bits revision.
+/// Zero and malformed states are invalid. No public wire or disk format.
+@overflow(wrap)
+pub fn snapshot(state: u64, revision: u64) -> u64 {
+    if state == 0 || state > 13 || revision == 0 || revision > 72057594037927935 { return 0 }
+    (revision << 8) | state
+}
+
+pub fn state(record: u64) -> u64 { record & 255 }
+pub fn revision(record: u64) -> u64 { record >> 8 }
+
+pub fn valid(record: u64) -> bool {
+    snapshot(state(record), revision(record)) == record && record != 0
+}
+
+/// A complementary word detects mismatched/torn fixture records; it is
+/// not a cryptographic authentication tag or a general corruption code.
+pub fn seal(record: u64) -> u64 { record ^ 18446744073709551615 }
+
+pub fn sealed(record: u64, check: u64) -> bool {
+    valid(record) && seal(record) == check
+}
+
+/// A two-slot persistence reference. Only adjacent valid revisions (or an
+/// identical pair) can be recovered automatically. A single initial
+/// created record with an empty alternate slot is allowed. A torn, missing,
+/// or divergent later record fails closed: operator reconciliation required.
+/// The caller must never execute a task merely because a record is readable.
+@overflow(wrap)
+pub fn recover(a: u64, a_check: u64, b: u64, b_check: u64) -> u64 {
+    let a_valid = sealed(a, a_check)
+    let b_valid = sealed(b, b_check)
+    if a_valid && b == 0 && b_check == 0 && a == snapshot(1, 1) { return a }
+    if b_valid && a == 0 && a_check == 0 && b == snapshot(1, 1) { return b }
+    if !a_valid || !b_valid { return 0 }
+    let ar = revision(a)
+    let br = revision(b)
+    if ar == br {
+        if a == b { return a }
+        return 0
+    }
+    if ar > br {
+        if ar - br == 1 { return a }
+        return 0
+    }
+    if br - ar == 1 { b } else { 0 }
+}
+
+/// Produce a replacement candidate only when the expected revision and the
+/// trusted supervisor's transition checks match. The actual store must
+/// compare-and-set and durably commit this candidate before any effect.
+pub fn transition(record: u64, expected: u64, to_state: u64, lease_ok: bool, authorized: bool, evidence: bool, effect_absent: bool) -> u64 {
+    if !valid(record) || revision(record) != expected { return 0 }
+    if !hemoguard.task.transition_allowed(state(record), to_state, lease_ok, authorized, evidence, effect_absent) { return 0 }
+    snapshot(to_state, hemoguard.task.next_revision(expected, expected))
+}
+
+/// After a restart, in-flight, verifying, cancelling or retry-wait tasks
+/// may have an uncertain effect. Only a trusted supervisor that has fenced
+/// previous workers may persist an UNKNOWN successor. Never repeat execution
+/// by restoring RUNNING; fresh approval/lease checks still apply to READY.
+pub fn restart(record: u64, workers_fenced: bool) -> u64 {
+    if !valid(record) { return 0 }
+    let previous = state(record)
+    if previous != 6 && previous != 7 && previous != 10 && previous != 13 { return record }
+    if !workers_fenced { return 0 }
+    let rev = revision(record)
+    snapshot(9, hemoguard.task.next_revision(rev, rev))
+}
+
+/// A provider can submit a proposal for the current snapshot but cannot
+/// mint a transition, lease or approval. Only the supervisor consumes it.
+pub fn accepts_proposal(record: u64, provider: u64, active_provider: u64, task_id: u64, active_task: u64, proposed_revision: u64) -> bool {
+    valid(record) && state(record) == 2 &&
+        hemoguard.task.proposal_matches(provider, active_provider, task_id, active_task, proposed_revision, revision(record))
+}

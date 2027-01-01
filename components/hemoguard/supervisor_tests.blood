@@ -1,0 +1,59 @@
+namespace hemoguard
+
+test "supervisor persists ordered revisions only with trusted checks" {
+    let created = supervisor.snapshot(1, 1)
+    let planning = supervisor.transition(created, 1, 2, false, false, false, false)
+    let approval = supervisor.transition(planning, 2, 4, false, false, false, false)
+    assert supervisor.state(planning) == 2
+    assert supervisor.revision(planning) == 2
+    assert supervisor.state(approval) == 4
+    assert supervisor.revision(approval) == 3
+    assert supervisor.transition(approval, 2, 5, true, true, false, false) == 0
+    assert supervisor.transition(approval, 3, 5, true, false, false, false) == 0
+    let ready = supervisor.transition(approval, 3, 5, true, true, false, false)
+    assert supervisor.transition(ready, 4, 6, false, true, false, false) == 0
+    let running = supervisor.transition(ready, 4, 6, true, true, false, false)
+    assert supervisor.state(running) == 6
+    assert supervisor.revision(running) == 5
+    assert supervisor.transition(supervisor.snapshot(1, 72057594037927935), 72057594037927935, 2, false, false, false, false) == 0
+}
+
+test "two-slot recovery rejects torn and divergent snapshots" {
+    let a = supervisor.snapshot(1, 1)
+    let b = supervisor.snapshot(2, 2)
+    assert supervisor.recover(a, supervisor.seal(a), 0, 0) == a
+    assert supervisor.recover(a, supervisor.seal(a), b, supervisor.seal(b)) == b
+    assert supervisor.recover(b, supervisor.seal(b), a, supervisor.seal(a)) == b
+    assert supervisor.recover(b, supervisor.seal(b), b, supervisor.seal(b)) == b
+    assert supervisor.recover(a, supervisor.seal(a), b, 0) == 0
+    assert supervisor.recover(0, 0, b, supervisor.seal(b)) == 0
+    let divergent = supervisor.snapshot(3, 2)
+    assert supervisor.recover(b, supervisor.seal(b), divergent, supervisor.seal(divergent)) == 0
+    let gap = supervisor.snapshot(5, 4)
+    assert supervisor.recover(a, supervisor.seal(a), gap, supervisor.seal(gap)) == 0
+    assert !supervisor.valid(0)
+    assert supervisor.snapshot(14, 1) == 0
+}
+
+test "restart fences prior workers and reconciles uncertain effects" {
+    let running = supervisor.snapshot(6, 5)
+    assert supervisor.restart(running, false) == 0
+    let unknown = supervisor.restart(running, true)
+    assert supervisor.state(unknown) == 9
+    assert supervisor.revision(unknown) == 6
+    assert supervisor.transition(unknown, 6, 6, true, true, true, true) == 0
+    let verifying = supervisor.transition(unknown, 6, 7, true, false, false, false)
+    assert supervisor.transition(verifying, 7, 8, true, false, false, false) == 0
+    assert supervisor.state(supervisor.transition(verifying, 7, 8, true, false, true, false)) == 8
+    assert supervisor.state(supervisor.restart(supervisor.snapshot(10, 4), true)) == 9
+    assert supervisor.restart(supervisor.snapshot(5, 4), true) == supervisor.snapshot(5, 4)
+}
+
+test "proposal only matches current planning snapshot and provider" {
+    let record = supervisor.snapshot(2, 8)
+    assert supervisor.accepts_proposal(record, 1, 1, 2, 2, 8)
+    assert !supervisor.accepts_proposal(record, 1, 1, 2, 2, 7)
+    assert !supervisor.accepts_proposal(record, 1, 3, 2, 2, 8)
+    assert !supervisor.accepts_proposal(record, 1, 1, 2, 3, 8)
+    assert !supervisor.accepts_proposal(supervisor.snapshot(5, 8), 1, 1, 2, 2, 8)
+}
