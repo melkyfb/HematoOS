@@ -1,0 +1,35 @@
+namespace pointerfixture
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { x86.Ports, x86.Cpu } {
+        if !controller.init() { return 70 }
+        x86.Ports.out8(233, 82)
+        // Synthetic overlapping window A/B geometry; B is above A.
+        loop (x: u64 = 16, y: u64 = 16, pressed: bool = false, focus: u64 = 1, moved: bool = false, clicked: bool = false, count: u64 = 0) {
+            if count == 32 { return 70 }
+            let packet = controller.packet()
+            if packet == 0 { return 70 }
+            let header = packet & 255
+            let nx = hemodesktop.pointer.axis(x, 64, (header & 16) != 0, (packet >> 8) & 255, false)
+            let ny = hemodesktop.pointer.axis(y, 48, (header & 32) != 0, (packet >> 16) & 255, true)
+            let a = if nx < 48 && ny < 40 { 0 } else { 18446744073709551615 }
+            let b = if nx >= 24 && nx < 56 && ny >= 8 && ny < 40 { 0 } else { 18446744073709551615 }
+            let hit = hemodesktop.compositor.top_layer(a, 1, b, 2)
+            let down = hemodesktop.pointer.left(header)
+            let next_focus = hemodesktop.pointer.focus(focus, hit, pressed, down)
+            let did_move = moved || (nx > 24 && hit == 2 && !down)
+            if did_move && !moved {
+                if next_focus != 1 { return 70 }
+                x86.Ports.out8(233, 77)
+            }
+            let did_click = clicked || (did_move && !pressed && down && next_focus == 2)
+            if did_click && !clicked { x86.Ports.out8(233, 67) }
+            if clicked && pressed && !down {
+                if next_focus != 2 { return 70 }
+                return 85
+            }
+            continue(nx, ny, down, next_focus, did_move, did_click, count + 1)
+        }
+    }
+}

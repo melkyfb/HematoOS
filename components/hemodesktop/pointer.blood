@@ -1,0 +1,28 @@
+namespace hemodesktop.pointer
+
+/// Validate a standard three-byte PS/2 mouse packet. Overflow is discarded.
+pub fn valid(header: u64, x: u64, y: u64) -> bool {
+    header <= 255 && x <= 255 && y <= 255 && (header & 200) == 8
+}
+
+/// Apply a PS/2 nine-bit delta to a bounded unsigned coordinate. The caller
+/// reverses the vertical direction for screen coordinates. Never wrap.
+@overflow(wrap)
+pub fn axis(position: u64, extent: u64, negative: bool, byte: u64, invert: bool) -> u64 {
+    if extent == 0 || position >= extent || byte > 255 { return 18446744073709551615 }
+    let magnitude = if negative { 256 - byte } else { byte }
+    if negative != invert {
+        if magnitude > position { return 0 }
+        return position - magnitude
+    }
+    if magnitude >= extent - position { return extent - 1 }
+    position + magnitude
+}
+
+pub fn left(header: u64) -> bool { (header & 1) != 0 }
+
+/// Focus changes only on a fresh primary-button press, not motion or hold.
+pub fn focus(current: u64, hit: u64, previous_pressed: bool, pressed: bool) -> u64 {
+    if current > 2 || hit > 2 { return 0 }
+    if pressed && !previous_pressed { hit } else { current }
+}
