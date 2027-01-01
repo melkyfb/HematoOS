@@ -1,0 +1,67 @@
+# Sourced by process-test; disposable process image and actual ring-three IPC.
+cat > "$tmp/mailbox-handoff.S" <<'ASM'
+.section .text.entry,"ax"
+.global _start
+_start:
+    xor %eax,%eax
+    syscall
+    mov %rax,%r12
+    cmp $2,%rax
+    je revoked
+    cmp $6,%rax
+    je sender
+    cmp $3,%rax
+    jne bad
+    mov $9,%eax
+    mov $6,%edi
+    mov $0x402020,%esi
+    mov $1,%edx
+    syscall
+    cmp $1,%rax
+    jne bad
+    cmpb $97,0x402020
+    jne bad
+    jmp ok
+revoked:
+    mov $8,%eax
+    mov $3,%edi
+    mov $0x402020,%esi
+    mov $1,%edx
+    syscall
+    cmp $-13,%rax
+    jne bad
+    mov $9,%eax
+    syscall
+    cmp $-13,%rax
+    jne bad
+    jmp ok
+sender:
+    mov $9,%eax
+    mov $3,%edi
+    mov $0x402020,%esi
+    mov $1,%edx
+    syscall
+    cmp $-13,%rax
+    jne bad
+    movb $97,0x402020
+    mov $8,%eax
+    syscall
+    cmp $1,%rax
+    jne bad
+ok:
+    mov %r12,%rdi
+    mov $1,%eax
+    syscall
+bad:
+    mov $250,%edi
+    mov $1,%eax
+    syscall
+    ud2
+.section .data
+.zero 64
+.section .note.GNU-stack,"",@progbits
+ASM
+as --64 -o "$tmp/mailbox-handoff.o" "$tmp/mailbox-handoff.S"
+ld -T "$here/program.ld" -o "$tmp/mailbox-handoff.elf" "$tmp/mailbox-handoff.o"
+disk --user "$tmp/mailbox-handoff.elf" "$tmp/process.elf" "$tmp/mailbox-handoff.img"
+boot 245 H mailbox-handoff
