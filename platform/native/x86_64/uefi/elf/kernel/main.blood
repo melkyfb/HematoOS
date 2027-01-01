@@ -1,0 +1,4 @@
+namespace elfkernel
+
+/// Independent freestanding ELF entry; the loader checks this result.
+pub fn main() -> u8 { 75 }

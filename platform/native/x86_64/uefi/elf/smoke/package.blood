@@ -1,0 +1,5 @@
+Package {
+    name: "elfsmoke"
+    entry: "elfsmoke.main"
+    deps: [Dep { name: "core" }, Dep { name: "firmware", allow_ffi: true }]
+}
