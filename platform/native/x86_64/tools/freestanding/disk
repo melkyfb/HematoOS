@@ -32,14 +32,16 @@ for i, flags in enumerate((5, 6)):
 
 if args.user:
     user = args.user.read_bytes()
-    if len(data) > 36856 or not 1 <= len(user) <= 12288:
+    if not 1 <= len(user) <= 12288:
         parser.error("kernel or user ELF exceeds the split staging buffer")
-    data = data.ljust(36856, b"\x00") + struct.pack("<Q", len(user)) + user
+    data = data.ljust(49152, b"\x00") + struct.pack("<Q", len(user)) + user
 
 with tempfile.TemporaryDirectory() as tmp:
     obj = Path(tmp) / "boot.o"
     boot = Path(tmp) / "boot.bin"
     flags = ["--defsym", "BLOOD_EDU=1"] if args.edu else []
+    if args.user:
+        flags += ["--defsym", "BLOOD_USER=1"]
     if not args.user and len(data) > 36856:
         flags += ["--defsym", "BLOOD_LARGE=1"]
     subprocess.run(["as", "--64", *flags, Path(__file__).with_name("bios.S"),
