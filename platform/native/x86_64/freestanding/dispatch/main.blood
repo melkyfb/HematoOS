@@ -64,7 +64,10 @@ pub fn main() -> u8 {
             x86.Atomic.store(136448, 0)
             loop (i: u64 = 0) {
                 if i == 32 { break }
-                if !x86.tasks.publish(i, x86.tasks.create(i + 1)) { return 59 }
+                let h = x86.tasks.create(i + 1)
+                if i == 0 && x86.tasks.publish(1, h) { return 59 }
+                if !x86.tasks.publish(i, h) || x86.tasks.publish(i, h) { return 59 }
+                if i < 31 && x86.tasks.publish(i + 1, h) { return 59 }
                 continue(i + 1)
             }
             if x86.tasks.create(33) != 0 { return 60 }
@@ -101,6 +104,9 @@ pub fn main() -> u8 {
             if i == 32 { break }
             let handle = x86.Atomic.load(136192 + i * 8)
             if !x86.tasks.destroy(handle, (i + 1) * (i + 1)) { return 64 }
+            let address = 135168 + (handle & 31) * 32
+            if x86.Atomic.load(address + 8) != 0 || x86.Atomic.load(address + 16) != 0 ||
+                x86.Atomic.load(address + 24) != 0 { return 64 }
             continue(i + 1)
         }
         x86.Ports.out8(233, 76)

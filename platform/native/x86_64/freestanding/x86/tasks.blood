@@ -8,8 +8,17 @@ pub fn init() needs { x86.Atomic } {
         if p == 136192 { break }
         x86.Atomic.store(p, 0)
         x86.Atomic.store(p + 8, 0)
+        x86.Atomic.store(p + 16, 0)
+        x86.Atomic.store(p + 24, 0)
         continue(p + 32)
     }
+    // The producer initializes the complete batch before releasing workers.
+    loop (p: u64 = 136192) {
+        if p == 136448 { break }
+        x86.Atomic.store(p, 0)
+        continue(p + 8)
+    }
+    x86.Atomic.store(136448, 0)
 }
 
 @overflow(wrap)
@@ -65,6 +74,9 @@ pub fn finish(handle: u64, output: u64) -> bool needs { x86.Atomic } {
 pub fn destroy(handle: u64, expected: u64) -> bool needs { x86.Atomic } {
     let p = lookup(handle, 3)
     if p == 0 || x86.Atomic.load(p + 24) != expected { return false }
+    // Retire sensitive payload and result before publishing FREE.
+    x86.Atomic.store(p + 16, 0)
+    x86.Atomic.store(p + 24, 0)
     x86.Atomic.store(p + 8, 0)
     true
 }
@@ -73,6 +85,15 @@ pub fn destroy(handle: u64, expected: u64) -> bool needs { x86.Atomic } {
 @overflow(wrap)
 pub fn publish(index: u64, handle: u64) -> bool needs { x86.Atomic } {
     if index >= 32 || lookup(handle, 1) == 0 { return false }
+    if x86.Atomic.load(136192 + index * 8) != 0 { return false }
+    // A batch is a dense unique prefix: no holes, overwrites or duplicate
+    // handles may give two CPUs ownership of the same task.
+    loop (i: u64 = 0) {
+        if i == index { break }
+        let previous = x86.Atomic.load(136192 + i * 8)
+        if previous == 0 || previous == handle { return false }
+        continue(i + 1)
+    }
     x86.Atomic.store(136192 + index * 8, handle)
     true
 }
