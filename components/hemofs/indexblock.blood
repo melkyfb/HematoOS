@@ -1,0 +1,40 @@
+namespace hemofs.indexblock
+
+/// CRC over little-endian scalar words. This is a private fixture schema,
+/// not a production disk format or authentication mechanism.
+@overflow(wrap)
+fn word(crc: u64, value: u64) -> u64 {
+    loop (i: u64 = 0, state: u64 = crc) {
+        if i == 8 { return state }
+        continue(i + 1, hemofs.journal.crc32_byte(state, (value >> (i * 8)) & 255))
+    }
+}
+
+pub fn checksum(id: u64, generation: u64, keys: u64) -> u64 {
+    hemofs.journal.crc32_finish(word(word(word(word(4294967295, 1), id), generation), keys))
+}
+
+pub fn valid(id: u64, generation: u64, keys: u64, check: u64) -> bool {
+    id != 0 && id <= 4096 && generation != 0 && hemofs.btree.count(keys) <= 7 &&
+        check == checksum(id, generation, keys)
+}
+
+/// Separate commit tag binds node identity, generation and payload checksum;
+/// +1 reserves zero as the absence of a durable commit.
+@overflow(wrap)
+pub fn commit_tag(id: u64, generation: u64, check: u64) -> u64 {
+    hemofs.journal.crc32_finish(word(word(word(word(4294967295, 2), id), generation), check)) + 1
+}
+
+/// 0 = reject, 1 = retain old block, 2 = publish committed replacement.
+/// A missing commit may leave arbitrary torn replacement bytes. With a
+/// commit, validate exact adjacency and complete node/commit checksums.
+@overflow(wrap)
+pub fn recover(id: u64, old_generation: u64, old_keys: u64, old_check: u64, new_generation: u64, new_keys: u64, new_check: u64, commit: u64) -> u64 {
+    if !valid(id, old_generation, old_keys, old_check) { return 0 }
+    if commit == 0 { return 1 }
+    if old_generation == 18446744073709551615 || new_generation != old_generation + 1 { return 0 }
+    if !valid(id, new_generation, new_keys, new_check) || commit != commit_tag(id, new_generation, new_check) { return 0 }
+    if hemofs.journal.recovery_action(old_generation, new_generation, new_generation, true, true, true) != 2 { return 0 }
+    2
+}

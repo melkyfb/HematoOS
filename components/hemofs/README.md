@@ -11,3 +11,14 @@ test values, not the eventual HemoFS metadata encoding. This fixture does
 not contain values, allocate blocks or support recursive trees, deletion,
 persistence or actual volume I/O. A real block-backed index must introduce
 a reviewed format, bounded node references, checksums and WAL integration.
+
+## File-backed replacement fixture
+
+`indexblock.blood` binds ordered keys, block ID and generation to a CRC-32.
+A separate commit tag binds the replacement checksum; a missing commit
+retains the previous node, while a corrupt committed record fails closed.
+`verify-index-image` writes and fsyncs synthetic JSON records and reopens each
+in a fresh hosted Blood verifier. The Python harness only transports fixture
+bytes and provides an independent CRC oracle. This is not a real volume,
+block device, recursive index, on-disk ABI, power-failure simulation or
+authenticated journal. The format is private to the fixture.

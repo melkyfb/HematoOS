@@ -12,3 +12,5 @@ for component in hemofs hemodesktop hemoguard; do
     cp "$component/"*.blood "$scratch/$component/"
     (cd "$scratch/$component"; blood test)
 done
+
+hemofs/verify-index-image

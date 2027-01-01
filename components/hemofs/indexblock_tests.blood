@@ -1,0 +1,26 @@
+namespace hemofs
+
+test "index blocks bind identity generation and ordered keys" {
+    let keys: u64 = 1971210
+    let check = indexblock.checksum(7, 1, keys)
+    assert indexblock.valid(7, 1, keys, check)
+    assert !indexblock.valid(8, 1, keys, check)
+    assert !indexblock.valid(7, 2, keys, check)
+    assert !indexblock.valid(7, 1, 1971211, check)
+    assert !indexblock.valid(7, 1, 2570, indexblock.checksum(7, 1, 2570))
+    assert !indexblock.valid(0, 1, keys, indexblock.checksum(0, 1, keys))
+}
+
+test "node replacement exposes only adjacent committed generations" {
+    let old: u64 = 1971210
+    let next = btree.insert(old, 15)
+    let a = indexblock.checksum(7, 1, old)
+    let b = indexblock.checksum(7, 2, next)
+    let commit = indexblock.commit_tag(7, 2, b)
+    assert indexblock.recover(7, 1, old, a, 2, next, b, 0) == 1
+    assert indexblock.recover(7, 1, old, a, 2, next, b, commit) == 2
+    assert indexblock.recover(7, 1, old, a, 2, next, b, commit + 1) == 0
+    assert indexblock.recover(7, 1, old, a, 2, next, b + 1, commit) == 0
+    assert indexblock.recover(7, 1, old, a, 3, next, indexblock.checksum(7, 3, next), commit) == 0
+    assert indexblock.recover(7, 1, old, a + 1, 0, 0, 0, 0) == 0
+}
