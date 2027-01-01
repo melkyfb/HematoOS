@@ -42,7 +42,8 @@ pub fn main() -> u8 {
                 if Kernel.io(8, 3, 4202528, 3) != 3 { return 65 }
                 continue(i + 1)
             }
-            if Kernel.io(8, 3, 4202528, 3) != 18446744073709551605 { return 66 }
+            if Kernel.io(8, 3, 4202528, 3) != 18446744073709551605 || Kernel.io(20, 3, 4202528, 3) != 18446744073709551605 { return 66 }
+            if Kernel.io(21, 3, 4202592, 3) != 18446744073709551603 { return 77 }
         } else if pid == 3 {
             if Kernel.io(8, 2, 4202528, 3) != 18446744073709551603 { return 79 }
             if Kernel.io(9, 0, 4202592, 3) != 18446744073709551603 { return 80 }
@@ -54,17 +55,18 @@ pub fn main() -> u8 {
                 if Kernel.read(4202593) != 83 || Kernel.read(4202594) != 82 { return 69 }
                 continue(i + 1)
             }
-            if Kernel.io(9, 2, 4202592, 3) != 18446744073709551605 { return 70 }
+            if Kernel.io(9, 2, 4202592, 3) != 18446744073709551605 || Kernel.io(21, 2, 4202592, 3) != 18446744073709551605 { return 70 }
+            if Kernel.io(20, 2, 4202528, 3) != 18446744073709551603 { return 79 }
         } else if pid == 6 {
             Kernel.write(4202528, 81)
             Kernel.write(4202591, 82)
-            if Kernel.io(8, 5, 4202528, 64) != 64 { return 71 }
+            if Kernel.io(20, 5, 4202528, 64) != 64 { return 71 }
             if receive(5, 4202592, 1) != 1 || Kernel.read(4202592) != 82 { return 56 }
         } else if pid == 5 {
             if receive(6, 4202528, 64) != 64 { return 57 }
             if Kernel.read(4202528) != 81 || Kernel.read(4202591) != 82 { return 72 }
             Kernel.write(4202592, 82)
-            if Kernel.io(8, 6, 4202592, 1) != 1 { return 73 }
+            if Kernel.io(20, 6, 4202592, 1) != 1 { return 73 }
         } else {
             if Kernel.io(8, 3, 4202528, 3) != 18446744073709551603 { return 81 }
             if Kernel.io(9, 3, 4202592, 3) != 18446744073709551603 { return 82 }
@@ -76,7 +78,7 @@ pub fn main() -> u8 {
 @overflow(wrap)
 fn receive(peer: u64, buffer: u64, length: u64) -> u64 needs { Kernel } {
     loop (i: u64 = 0) {
-        let message = Kernel.io(9, peer, buffer, length)
+        let message = Kernel.io(21, peer, buffer, length)
         if message != 18446744073709551605 || i == 1000000 { return message }
         continue(i + 1)
     }

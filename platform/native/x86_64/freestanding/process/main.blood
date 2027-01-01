@@ -20,6 +20,7 @@ pub fn main() -> u8 {
         x86.processes.init()
         // Alternate boot-only fixtures select the expected synchronous fault.
         let mode = x86.Ports.in8(233)
+        if mode == 245 { return handoff_probe() }
         if mode == 235 { return fault_probe(512, 0) }
         if mode == 236 { return fault_probe(518, 0) }
         if mode == 237 { return fault_probe(525, 0) }
@@ -89,6 +90,40 @@ pub fn main() -> u8 {
         x86.Ports.out8(233, 80)
         67
     }
+}
+
+@overflow(wrap)
+fn handoff_probe() -> u8 needs { x86.Atomic, x86.Mmio, x86.Ring0 } {
+    let a = x86.processes.spawn()
+    let b = x86.processes.spawn()
+    if a != 2 || b != 3 || !x86.processes.grant_mailbox(a, b, 3) ||
+        !x86.processes.revoke_mailbox(a) || x86.processes.revoke_mailbox(a) { return 70 }
+    if !x86.processes.run(a) || x86.processes.reap(a) != a { return 70 }
+    let old = x86.processes.spawn()
+    if old != 4 || !x86.processes.grant_mailbox(old, b, 3) ||
+        x86.processes.handoff_mailbox(old, b, 4) || x86.processes.handoff_mailbox(old, 5, 1) ||
+        !x86.processes.handoff_mailbox(old, b, 1) || x86.processes.handoff_mailbox(old, b, 1) ||
+        x86.processes.accept_mailbox(old, b) || x86.processes.grant_mailbox(old, b, 1) ||
+        !x86.processes.cancel(old) { return 70 }
+    let fresh = x86.processes.spawn()
+    if fresh != 6 || x86.processes.grant_mailbox(fresh, b, 3) || x86.processes.accept_mailbox(fresh, 5) ||
+        !x86.processes.accept_mailbox(fresh, b) || x86.processes.accept_mailbox(fresh, b) ||
+        !x86.processes.grant_mailbox(b, fresh, 2) { return 70 }
+    if !x86.processes.run(fresh) || !x86.processes.run(b) ||
+        x86.processes.reap(fresh) != fresh || x86.processes.reap(b) != b { return 70 }
+    let source = x86.processes.spawn()
+    let peer = x86.processes.spawn()
+    if source != 8 || peer != 5 || !x86.processes.grant_mailbox(source, peer, 1) ||
+        !x86.processes.handoff_mailbox(source, peer, 1) || !x86.processes.cancel(source) ||
+        !x86.processes.cancel(peer) { return 70 }
+    let successor = x86.processes.spawn()
+    let replacement = x86.processes.spawn()
+    if successor != 10 || replacement != 7 || x86.processes.accept_mailbox(successor, peer) ||
+        x86.processes.accept_mailbox(successor, replacement) || !x86.processes.revoke_mailbox(successor) ||
+        !x86.processes.grant_mailbox(successor, replacement, 1) ||
+        !x86.processes.cancel(successor) || !x86.processes.cancel(replacement) { return 70 }
+    if x86.Atomic.load(143496) != 0 || x86.Atomic.load(143528) != 0 || x86.Atomic.load(143616) != 255 { return 70 }
+    72
 }
 
 @overflow(wrap)

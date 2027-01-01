@@ -12,6 +12,17 @@ message_io:
     push %rdi
     push %rsi
     push %rcx
+    # Syscalls 20 and 21 are bounded wait variants. Keep the normalized
+    # direction on the private kernel stack; R11 is syscall-clobbered.
+    xor %r11d, %r11d
+    cmp $20, %rax
+    jb message_begin
+    sub $12, %rax
+    mov $8192, %r11d
+message_begin:
+    push %rax
+message_retry:
+    mov (%rsp), %rax
     mov %gs:56, %r8
     and $1, %r8d
     cmp $9, %rax
@@ -120,8 +131,17 @@ message_missing:
     mov $-3, %rax
     jmp message_done
 message_again:
+    # Recheck the full grant/endpoint and occupancy on each retry. A bounded
+    # CPU-local pause never changes queue state and cannot wait indefinitely.
+    test %r11d, %r11d
+    jz message_timeout
+    dec %r11d
+    pause
+    jmp message_retry
+message_timeout:
     mov $-11, %rax
 message_done:
+    add $8, %rsp
     pop %rcx
     pop %rsi
     pop %rdi

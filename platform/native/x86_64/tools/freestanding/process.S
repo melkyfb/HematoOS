@@ -90,6 +90,10 @@ process_call:
     je message_io
     cmp $9, %rax
     je message_io
+    cmp $20, %rax
+    je message_io
+    cmp $21, %rax
+    je message_io
     cmp $5, %rax
     je current_cpu
     cmp $6, %rax

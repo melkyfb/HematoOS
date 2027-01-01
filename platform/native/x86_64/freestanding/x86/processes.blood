@@ -11,6 +11,8 @@ pub fn init() needs { x86.Atomic } {
     x86.Atomic.store(143400, 0)
     clear_mailbox(0)
     clear_mailbox(1)
+    clear_ticket(0)
+    clear_ticket(1)
 }
 
 @overflow(wrap)
@@ -34,7 +36,10 @@ pub fn spawn() -> u64 needs { x86.Atomic, x86.Mmio } {
             continue(fd + 1)
         }
         clear_mailbox(slot)
-        x86.Atomic.store(143424 + slot * 32, (generation << 1) | slot)
+        let pid = (generation << 1) | slot
+        let ticket = 143488 + slot * 32
+        if x86.Atomic.load(ticket + 8) != pid { clear_ticket(slot) }
+        x86.Atomic.store(143424 + slot * 32, pid)
         x86.Atomic.store(record, generation)
         x86.Atomic.store(record + 16, 0)
         x86.Atomic.store(record + 24, 0)
@@ -70,6 +75,7 @@ pub fn reap(pid: u64) -> u64 needs { x86.Atomic, x86.Mmio } {
     if !x86.spaces.discard(pid & 1) { return 256 }
     let status = x86.Atomic.load(record + 16)
     clear_mailbox(pid & 1)
+    if x86.Atomic.load(143488 + (pid & 1) * 32 + 8) == pid { clear_ticket(pid & 1) }
     x86.Atomic.store(record + 8, 0)
     status
 }
@@ -89,6 +95,7 @@ pub fn cancel(pid: u64) -> bool needs { x86.Atomic, x86.Mmio } {
     let record = lookup(pid, 1)
     if record == 0 || !x86.spaces.discard(pid & 1) { return false }
     clear_mailbox(pid & 1)
+    if x86.Atomic.load(143488 + (pid & 1) * 32 + 8) == pid { clear_ticket(pid & 1) }
     x86.Atomic.store(record + 8, 0)
     true
 }
@@ -109,7 +116,72 @@ pub fn grant_mailbox(pid: u64, peer: u64, rights: u64) -> bool needs { x86.Atomi
     if pid == peer || rights == 0 || rights > 3 { return false }
     if lookup(pid, 1) == 0 || lookup(peer, 1) == 0 { return false }
     let grant = 143424 + (pid & 1) * 32
+    if x86.Atomic.load(143488 + (pid & 1) * 32 + 8) != 0 { return false }
     if x86.Atomic.load(grant) != pid || x86.Atomic.load(grant + 16) != 0 { return false }
+    x86.Atomic.store(grant + 8, peer)
+    x86.Atomic.store(grant + 16, rights)
+    true
+}
+
+@overflow(wrap)
+fn clear_ticket(slot: u64) needs { x86.Atomic } {
+    let ticket = 143488 + slot * 32
+    x86.Atomic.store(ticket + 8, 0)
+    x86.Atomic.store(ticket, 0)
+    x86.Atomic.store(ticket + 16, 0)
+    x86.Atomic.store(ticket + 24, 0)
+}
+
+/// Only the bootstrap can revoke the grant (or pending handoff) while READY.
+/// This is not a concurrent revocation protocol for a running worker.
+@overflow(wrap)
+pub fn revoke_mailbox(pid: u64) -> bool needs { x86.Atomic } {
+    if lookup(pid, 1) == 0 { return false }
+    let slot = pid & 1
+    let grant = 143424 + slot * 32
+    let ticket = 143488 + slot * 32
+    if x86.Atomic.load(grant) != pid { return false }
+    if x86.Atomic.load(grant + 16) == 0 && x86.Atomic.load(ticket + 8) == 0 { return false }
+    x86.Atomic.store(grant + 16, 0)
+    x86.Atomic.store(grant + 8, 0)
+    clear_ticket(slot)
+    true
+}
+
+/// Escrow an attenuated grant for the exact next generation in this slot.
+/// Revoke all rights from the old owner immediately. The bootstrap must
+/// retire it before the next generation can accept; the peer cannot change.
+@overflow(wrap)
+pub fn handoff_mailbox(pid: u64, peer: u64, rights: u64) -> bool needs { x86.Atomic } {
+    if pid == peer || pid > 18446744073709551613 || rights == 0 || rights > 3 ||
+        lookup(pid, 1) == 0 || lookup(peer, 1) == 0 { return false }
+    let slot = pid & 1
+    let grant = 143424 + slot * 32
+    let ticket = 143488 + slot * 32
+    let held = x86.Atomic.load(grant + 16)
+    if x86.Atomic.load(grant) != pid || x86.Atomic.load(grant + 8) != peer ||
+        (held & rights) != rights || x86.Atomic.load(ticket + 8) != 0 { return false }
+    x86.Atomic.store(grant + 16, 0)
+    x86.Atomic.store(grant + 8, 0)
+    x86.Atomic.store(ticket, pid)
+    x86.Atomic.store(ticket + 16, peer)
+    x86.Atomic.store(ticket + 24, rights)
+    x86.Atomic.store(ticket + 8, pid + 2)
+    true
+}
+
+@overflow(wrap)
+pub fn accept_mailbox(pid: u64, peer: u64) -> bool needs { x86.Atomic } {
+    if pid < 4 || pid == peer || lookup(pid, 1) == 0 || lookup(peer, 1) == 0 { return false }
+    let slot = pid & 1
+    let grant = 143424 + slot * 32
+    let ticket = 143488 + slot * 32
+    let rights = x86.Atomic.load(ticket + 24)
+    if x86.Atomic.load(ticket + 8) != pid || x86.Atomic.load(ticket) != pid - 2 ||
+        x86.Atomic.load(ticket + 16) != peer || rights == 0 || rights > 3 ||
+        x86.Atomic.load(grant) != pid || x86.Atomic.load(grant + 16) != 0 { return false }
+    // Bootstrap serialization makes consumption and publication exclusive.
+    clear_ticket(slot)
     x86.Atomic.store(grant + 8, peer)
     x86.Atomic.store(grant + 16, rights)
     true

@@ -1,0 +1,5 @@
+# ADR-19 — Bootstrap-only generation-bound mailbox handoff
+
+Proposed, 2027-01-01. A two-slot kernel cannot transfer arbitrary endpoint grants to a third live process. Instead, the bootstrap may revoke a READY owner's grant or escrow a subset for the exact next generation of the same slot, with the same peer generation. Scheduling removes all former rights; acceptance requires retirement, the exact future PID, a READY peer, and an unused ticket. Tickets cannot be replayed or redirected. Revocation/cancellation clears a successor's unused ticket. Source cancellation preserves the escrow intentionally; creation with a different generation clears stale state. No user syscall grants or transfers authority.
+
+The native fixture exercises actual revoked and attenuated Ring 3 operations and tests successor/peer generation reuse and replay. This is serialized bootstrap policy, not a concurrent revoke, general capability transport, or public ABI. Revert the private escrow and test together if validation fails.
