@@ -35,7 +35,7 @@ pub fn main() -> u8 {
         let format = firmware.Handoff.gop_word(5)
         let phase = firmware.Handoff.gop_word(6)
         if !hemodesktop.framebuffer.valid(fb, width, height, pitch, length, format, limit) { return 77 }
-        if width < 2 || height < 2 || firmware.Handoff.gop_word(7) != 18446744073709551615 { return 77 }
+        if width < 32 || height < 24 || firmware.Handoff.gop_word(7) != 18446744073709551615 { return 77 }
         let red = hemodesktop.framebuffer.rgb(format, 255, 0, 0)
         let green = hemodesktop.framebuffer.rgb(format, 0, 255, 0)
         if phase == 0 {
@@ -46,6 +46,22 @@ pub fn main() -> u8 {
         let last = hemodesktop.framebuffer.pixel_address(fb, width, height, pitch, length, format, limit, width - 1, height - 1)
         if last == 0 || firmware.Handoff.gop_paint(2, red) != 0 || firmware.Handoff.gop_paint(length, green) != 0 { return 77 }
         if firmware.Handoff.gop_paint(0, red) != 1 || firmware.Handoff.gop_paint(last - fb, green) != 1 { return 77 }
+        let background = hemodesktop.framebuffer.rgb(format, 20, 30, 40)
+        let rendered = loop (i: u64 = 0, first: u64 = 0, second: u64 = 0, empty: u64 = 0) {
+            if i == 768 { break first == 128 && second == 192 && empty == 448 }
+            let x = i % 32
+            let y = i / 32
+            let a = hemodesktop.scene.hit(x, y, 4, 4, 16, 12)
+            let b = hemodesktop.scene.hit(x, y, 12, 8, 16, 12)
+            let layer = hemodesktop.scene.layer(a, 1, b, 2)
+            let pixel = if layer == 1 { red } else if layer == 2 { green } else { background }
+            let address = hemodesktop.framebuffer.pixel_address(fb, width, height, pitch, length, format, limit, x, y)
+            if address == 0 || firmware.Handoff.gop_paint(address - fb, pixel) != 1 { return 77 }
+            continue(i + 1, first + (if layer == 1 { 1 } else { 0 }), second + (if layer == 2 { 1 } else { 0 }), empty + (if layer == 0 { 1 } else { 0 }))
+        }
+        if !rendered { return 77 }
+        if hemodesktop.scene.focus(1, false, true, 1, true, 2) != 1 ||
+           hemodesktop.scene.focus(1, true, true, 1, true, 2) != 2 { return 77 }
         85
     }
 }

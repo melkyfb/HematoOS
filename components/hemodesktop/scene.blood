@@ -1,0 +1,20 @@
+namespace hemodesktop.scene
+
+/// A visible window rectangle may have a signed origin. No buffer is accessed.
+pub fn hit(x: u64, y: u64, left: i64, top: i64, width: u64, height: u64) -> bool {
+    hemodesktop.compositor.local_axis(x, left, width) != 18446744073709551615 &&
+        hemodesktop.compositor.local_axis(y, top, height) != 18446744073709551615
+}
+
+pub fn layer(first: bool, first_z: u64, second: bool, second_z: u64) -> u64 {
+    hemodesktop.compositor.top_layer(if first { 0 } else { 18446744073709551615 }, first_z,
+        if second { 0 } else { 18446744073709551615 }, second_z)
+}
+
+/// A synthetic button-down focuses the top visible window; a background
+/// click clears focus. Movement alone cannot change focus.
+pub fn focus(current: u64, pressed: bool, first: bool, first_z: u64, second: bool, second_z: u64) -> u64 {
+    if current > 2 { return 0 }
+    if !pressed { return current }
+    layer(first, first_z, second, second_z)
+}
