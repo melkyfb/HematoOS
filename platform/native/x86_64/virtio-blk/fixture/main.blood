@@ -1,5 +1,7 @@
 namespace virtiosmoke
 
+// The driver returns only a fixed, nonzero DMA window address; offsets are bounded.
+@overflow(wrap)
 pub fn main() -> u8 {
     provide { x86.Ports, x86.Cpu, x86.Mmio } {
         let b = block.read_fixture()

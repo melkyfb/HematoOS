@@ -42,6 +42,8 @@ pub fn redo_action(page_seq: u64, record_seq: u64, commit_seq: u64) -> u64 {
 /// IEEE CRC-32 update for one byte. State begins at 0xffffffff and is
 /// complemented at the end; CRC detects corruption, not adversarial tampering.
 /// Callers supply a byte, not an arbitrary integer.
+// The loop exits at zero before subtracting, so no runtime overflow handler is needed.
+@overflow(wrap)
 pub fn crc32_byte(state: u64, byte: u64) -> u64 {
     loop (bits: u64 = 8, crc: u64 = (state & 4294967295) ^ (byte & 255)) {
         if bits == 0 { return crc }
