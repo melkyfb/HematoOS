@@ -125,6 +125,19 @@ sed '/^    call blood_entry$/a\
 disk "$tmp/nx.elf" "$tmp/nx.img"
 boot 233 $'HEAPVMA\x11!\x0e' nx
 
+# The final window page stays unmapped in the system fixture. A write must
+# report a non-present supervisor write fault, not silently reach RAM.
+mkdir "$tmp/guard-tool"
+cp "$here"/{blood-freestanding-ld,kernel.ld,x86_64.ll,user.S,process.S,messages.S,vfs.S} "$tmp/guard-tool/"
+sed '/^    call blood_entry$/a\
+    movb $0x5a, 0x7ff000
+/^fatal:$/a\
+    mov 8(%rsp), %rax\
+    outb %al, $0xe9' "$here/start.S" > "$tmp/guard-tool/start.S"
+(cd freestanding/system; PATH="$tmp/guard-tool:$PATH" "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/guard.elf")
+disk "$tmp/guard.elf" "$tmp/guard.img"
+boot 233 $'HEAPVMA\x02!\x0e' guard
+
 test -z "$(nm -u "$tmp/edu.elf")"
 disk --edu "$tmp/edu.elf" "$tmp/edu.img"
 args+=(-machine pc)

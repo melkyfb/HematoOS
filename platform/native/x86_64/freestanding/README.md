@@ -160,7 +160,18 @@ window non-executable, including future heap extensions. Without NX, init
 returns false and leaves the directory slot empty. The initial identity map
 retains its original large-page permissions.
 The system sample remaps one virtual address across two physical pages
-and verifies that the first page retained its original contents.
+and verifies that the first page retained its original contents. Raw map
+and unmap retain bytes for the same owner. Use map_zeroed for new ownership
+and release_zeroed to clear a mapped page before unmapping and freeing it.
+Both use volatile writes through the virtual window and require exclusive
+boot-CPU access with IF clear. They do not sanitize unrelated frame pools or
+DMA buffers. The system fixture checks every word of a recycled page,
+rejected aliases, invalid release addresses and the existing >4 GiB case.
+The heap uses these operations when acquiring and rolling back pages.
+A separate QEMU startup probe writes to the unmapped final page of the
+window and expects a supervisor write page fault with the present bit
+clear, independently of the executable-data (NX) probe. This is evidence
+for an unmapped guard, not a general per-stack guard allocator.
 
 ## Freestanding heap
 
