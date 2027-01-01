@@ -2,12 +2,15 @@ namespace x86.processes
 
 /// The bootstrap CPU owns creation and reaping. One worker owns each run.
 /// Records at 0x23000 contain generation, state and exit status.
+/// Supervisor-only mailbox grants at 0x23040 contain owner, peer, rights.
 pub fn init() needs { x86.Atomic } {
     x86.Atomic.store(195584, 0)
     x86.Atomic.store(143360, 0)
     x86.Atomic.store(143368, 0)
     x86.Atomic.store(143392, 0)
     x86.Atomic.store(143400, 0)
+    clear_mailbox(0)
+    clear_mailbox(1)
 }
 
 @overflow(wrap)
@@ -30,6 +33,8 @@ pub fn spawn() -> u64 needs { x86.Atomic, x86.Mmio } {
             x86.Atomic.store(152064 + slot * 64 + fd * 16, 0)
             continue(fd + 1)
         }
+        clear_mailbox(slot)
+        x86.Atomic.store(143424 + slot * 32, (generation << 1) | slot)
         x86.Atomic.store(record, generation)
         x86.Atomic.store(record + 16, 0)
         x86.Atomic.store(record + 24, 0)
@@ -64,6 +69,7 @@ pub fn reap(pid: u64) -> u64 needs { x86.Atomic, x86.Mmio } {
     if record == 0 { return 256 }
     if !x86.spaces.discard(pid & 1) { return 256 }
     let status = x86.Atomic.load(record + 16)
+    clear_mailbox(pid & 1)
     x86.Atomic.store(record + 8, 0)
     status
 }
@@ -82,6 +88,29 @@ pub fn ready(slot: u64) -> u64 needs { x86.Atomic } {
 pub fn cancel(pid: u64) -> bool needs { x86.Atomic, x86.Mmio } {
     let record = lookup(pid, 1)
     if record == 0 || !x86.spaces.discard(pid & 1) { return false }
+    clear_mailbox(pid & 1)
     x86.Atomic.store(record + 8, 0)
+    true
+}
+
+@overflow(wrap)
+fn clear_mailbox(slot: u64) needs { x86.Atomic } {
+    let grant = 143424 + slot * 32
+    x86.Atomic.store(grant + 16, 0)
+    x86.Atomic.store(grant + 8, 0)
+    x86.Atomic.store(grant, 0)
+    x86.Atomic.store(grant + 24, 0)
+}
+
+/// Bootstrap-only, before dispatch. The peer PID selects an endpoint; only
+/// the supervisor-owned, generation-bound grant authorizes its use.
+@overflow(wrap)
+pub fn grant_mailbox(pid: u64, peer: u64, rights: u64) -> bool needs { x86.Atomic } {
+    if pid == peer || rights == 0 || rights > 3 { return false }
+    if lookup(pid, 1) == 0 || lookup(peer, 1) == 0 { return false }
+    let grant = 143424 + (pid & 1) * 32
+    if x86.Atomic.load(grant) != pid || x86.Atomic.load(grant + 16) != 0 { return false }
+    x86.Atomic.store(grant + 8, peer)
+    x86.Atomic.store(grant + 16, rights)
     true
 }

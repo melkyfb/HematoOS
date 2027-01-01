@@ -31,6 +31,10 @@ pub fn main() -> u8 {
         let b = x86.processes.spawn()
         if a != 2 || b != 3 || x86.processes.spawn() != 0 { return 51 }
         if x86.processes.reap(a) != 256 { return 52 }
+        if x86.processes.grant_mailbox(a, b, 0) || x86.processes.grant_mailbox(a, b, 4) { return 84 }
+        if x86.processes.grant_mailbox(a, a, 1) || x86.processes.grant_mailbox(a, 5, 1) { return 84 }
+        if !x86.processes.grant_mailbox(a, b, 1) || !x86.processes.grant_mailbox(b, a, 2) { return 84 }
+        if x86.processes.grant_mailbox(a, b, 3) { return 84 }
         if !x86.processes.run(a) || !x86.processes.run(b) { return 50 }
         let root_a = x86.Atomic.load(143624)
         let root_b = x86.Atomic.load(143632)
@@ -43,6 +47,7 @@ pub fn main() -> u8 {
         if !x86.spaces.acquire(1) { return 54 }
         let fresh = x86.processes.spawn()
         if x86.Atomic.load(143624) != previous || !x86.spaces.discard(1) { return 54 }
+        if x86.Atomic.load(143424) != fresh || x86.Atomic.load(143440) != 0 || x86.Atomic.load(143472) != 0 { return 84 }
         if fresh == a || x86.processes.run(a) || x86.processes.reap(a) != 256 { return 54 }
         if !x86.processes.run(fresh) || x86.processes.reap(fresh) != fresh { return 55 }
         if x86.Ring0.read_cr3() != 4096 { return 56 }
@@ -53,6 +58,7 @@ pub fn main() -> u8 {
         x86.tasks.init()
         let sender = x86.processes.spawn()
         let receiver = x86.processes.spawn()
+        if !x86.processes.grant_mailbox(sender, receiver, 1) || !x86.processes.grant_mailbox(receiver, sender, 2) { return 84 }
         let first = x86.tasks.create(sender)
         let second = x86.tasks.create(receiver)
         if !x86.tasks.publish(0, first) || !x86.tasks.publish(1, second) { return 59 }
@@ -74,6 +80,7 @@ pub fn main() -> u8 {
         }
         if !x86.tasks.destroy(first, sender) || !x86.tasks.destroy(second, receiver) { return 62 }
         if x86.processes.reap(sender) != sender || x86.processes.reap(receiver) != receiver { return 63 }
+        if x86.Atomic.load(143424) != 0 || x86.Atomic.load(143440) != 0 || x86.Atomic.load(143456) != 0 || x86.Atomic.load(143472) != 0 { return 84 }
         x86.Ports.out8(233, 73)
         x86.Ports.out8(233, 80)
         67

@@ -1,7 +1,8 @@
 # Two SPSC inboxes at 0x24000 and 0x24400. Head and tail are monotonic
 # 64-bit counters. Only the peer publishes tail, only the owner advances head.
 # Each 128-byte slot stores length, up to 64 payload bytes, and sender PID at +72.
-# A nonzero argument binds the send/receive to an exact generation-tagged peer.
+# The caller needs a supervisor-owned grant for the exact peer and direction.
+# Peer PID is a selector, not an authorization; zero is never accepted.
 message_io:
     call check_buffer
     jc bad_buffer
@@ -14,22 +15,39 @@ message_io:
     mov %gs:56, %r8
     and $1, %r8d
     cmp $9, %rax
-    je receive_message
+    je receive_cap
     test %rdx, %rdx
     jz message_size
     cmp $64, %rdx
     ja message_size
+    mov $1, %r9d
+    jmp check_mailbox_cap
+receive_cap:
+    mov $2, %r9d
+check_mailbox_cap:
+    mov %r8, %r10
+    shl $5, %r10
+    add $0x23040, %r10
+    test %r9, 16(%r10)
+    jz message_denied
+    mov %gs:56, %r9
+    cmp %r9, (%r10)
+    jne message_denied
+    test %rdi, %rdi
+    jz message_denied
+    cmp %rdi, 8(%r10)
+    jne message_missing
+    cmp $9, %rax
+    je receive_message
     xor $1, %r8d
     mov %r8, %r9
     shl $5, %r9
-    test %rdi, %rdi
-    jz 1f                         # legacy trusted fixture ABI
     mov 0x23000(%r9), %rax
     shl $1, %rax
     or %r8, %rax
     cmp %rdi, %rax
     jne message_missing
-1:  mov 0x23008(%r9), %rax
+    mov 0x23008(%r9), %rax
     dec %rax
     cmp $1, %rax
     ja message_missing
@@ -73,11 +91,9 @@ receive_message:
     jz message_size
     cmp $64, %rax
     ja message_size
-    test %rdi, %rdi
-    jz 2f
     cmp 72(%r10), %rdi
     jne message_missing
-2:  cmp %rax, %rdx
+    cmp %rax, %rdx
     jb message_size
     mov %rsi, %rdi
     mov %r10, %rsi
@@ -93,6 +109,9 @@ receive_message:
     pop %rax
     inc %r9
     mov %r9, (%r8)
+    jmp message_done
+message_denied:
+    mov $-13, %rax
     jmp message_done
 message_size:
     mov $-90, %rax
