@@ -141,3 +141,32 @@ test "UEFI physical page candidate is bounded and excludes runtime or reserved m
     assert uefi_pmm.overlaps(4194304, 4194304, 1, 8388608)
     assert !uefi_pmm.overlaps(4194304, 4198400, 1, 8388608)
 }
+
+test "contiguous extent runs honor size alignment holes and exhaustion" {
+    assert extent.run(0, 1, 1) == 0
+    assert extent.run(15, 0, 1) == 0
+    assert extent.run(15, 65, 1) == 0
+    assert extent.run(15, 2, 3) == 0
+    assert extent.run(15, 2, 0) == 0
+    assert extent.run(15, 2, 128) == 0
+    assert extent.run(18446744073709551615, 64, 64) == 18446744073709551615
+    assert extent.run(18446744073709551614, 64, 1) == 0
+    assert extent.run(253, 3, 4) == 112
+    assert extent.run(85, 2, 1) == 0
+    assert extent.run(9223372036854775808, 1, 1) == 9223372036854775808
+    assert extent.release_allowed(255, 240, 15)
+    assert !extent.release_allowed(255, 241, 15)
+    assert !extent.release_allowed(127, 0, 128)
+    assert !extent.release_allowed(127, 128, 1)
+    assert !extent.release_allowed(255, 0, 0)
+}
+test "physical range coverage is bounded to one extent" {
+    assert extent.coverage(4194304, 4194304, 64, 8388608) == 18446744073709551615
+    assert extent.coverage(4194304, 4190208, 2, 8388608) == 1
+    assert extent.coverage(4194304, 4202496, 2, 8388608) == 12
+    assert extent.coverage(4194304, 4452352, 2, 8388608) == 9223372036854775808
+    assert extent.coverage(4194304, 4456448, 1, 8388608) == 0
+    assert extent.coverage(4194304, 4194305, 2, 8388608) == 0
+    assert extent.coverage(4194304, 4194304, 18446744073709551615, 8388608) == 0
+    assert extent.coverage(4194304, 4194304, 1, 4198400) == 0
+}

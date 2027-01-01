@@ -1,0 +1,38 @@
+namespace core.extent
+
+/// One 64-frame extent. Return the first aligned contiguous run of free
+/// frames as a bitmap; zero is exhaustion or invalid request. Alignment and
+/// count are in pages, relative to the caller's aligned extent base.
+@overflow(wrap)
+pub fn run(free: u64, count: u64, alignment: u64) -> u64 {
+    if count == 0 || count > 64 || alignment == 0 || alignment > 64 || !core.align.valid(alignment) { return 0 }
+    let low = if count == 64 { 18446744073709551615 } else { (1 << count) - 1 }
+    loop (slot: u64 = 0) {
+        if slot > 64 - count { return 0 }
+        let candidate = low << slot
+        if (free & candidate) == candidate { return candidate }
+        continue(slot + alignment)
+    }
+}
+
+/// Intersect a validated page-aligned physical range with the 64-frame extent.
+/// The caller ORs conventional coverage and subtracts *all* reserved overlap;
+/// overlapping conventional ownership must be rejected independently.
+@overflow(wrap)
+pub fn coverage(pool: u64, base: u64, pages: u64, limit: u64) -> u64 {
+    let extent_end = core.boot.page_end(pool, 64, limit)
+    let end = core.boot.page_end(base, pages, limit)
+    if pool == 0 || extent_end == 0 || end == 0 { return 0 }
+    loop (slot: u64 = 0, mask: u64 = 0) {
+        if slot == 64 { return mask }
+        let page = pool + slot * 4096
+        let bit = if base <= page && page < end { 1 << slot } else { 0 }
+        continue(slot + 1, mask | bit)
+    }
+}
+
+/// Caller retains the exact nonzero live run token and serializes changes.
+/// Reject a mixed free/owned token, an ineligible page, or a double release.
+pub fn release_allowed(eligible: u64, free: u64, token: u64) -> bool {
+    token != 0 && (free & eligible) == free && (token & eligible) == token && (free & token) == 0
+}
