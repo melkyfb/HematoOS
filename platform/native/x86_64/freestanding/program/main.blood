@@ -31,6 +31,8 @@ pub fn main() -> u8 {
             Kernel.write(4202529, 83)
             Kernel.write(4202530, 82)
             if Kernel.io(6, 1, 4202528, 3) != 3 { return 63 }
+            if Kernel.io(9, 3, 4202592, 3) != 18446744073709551603 { return 77 }
+            if Kernel.io(8, 0, 4202528, 3) != 18446744073709551603 { return 78 }
             if Kernel.io(8, 5, 4202528, 3) != 18446744073709551613 { return 75 }
             if Kernel.io(8, 0, 4202528, 65) != 18446744073709551526 { return 64 }
             loop (i: u64 = 0) {
@@ -43,6 +45,8 @@ pub fn main() -> u8 {
             if Kernel.call(2, 77) != 0 { return 52 }
             if Kernel.call(2, 78) != 18446744073709551605 { return 53 }
         } else if pid == 3 {
+            if Kernel.io(8, 2, 4202528, 3) != 18446744073709551603 { return 79 }
+            if Kernel.io(9, 0, 4202592, 3) != 18446744073709551603 { return 80 }
             if Kernel.io(9, 4, 4202592, 3) != 18446744073709551613 { return 76 }
             if Kernel.io(9, 2, 4202592, 2) != 18446744073709551526 { return 67 }
             loop (i: u64 = 0) {
@@ -63,6 +67,8 @@ pub fn main() -> u8 {
             if Kernel.read(4202528) != 81 || Kernel.read(4202591) != 82 { return 72 }
             if Kernel.call(2, 82) != 0 { return 73 }
         } else {
+            if Kernel.io(8, 3, 4202528, 3) != 18446744073709551603 { return 81 }
+            if Kernel.io(9, 3, 4202592, 3) != 18446744073709551603 { return 82 }
             if Kernel.call(2, 77) != 18446744073709551613 { return 55 }
         }
         pid.to_u8()
