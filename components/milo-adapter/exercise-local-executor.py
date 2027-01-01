@@ -18,6 +18,14 @@ ACTION_HASH = hashlib.sha256(json.dumps(
     {"operation":"create-synthetic-draft","path":NAME,"sha256":DIGEST},
     sort_keys=True, separators=(",",":")).encode()).hexdigest()
 
+def route(fence, **overrides):
+    # Synthetic trusted broker snapshot and typed selectors. Provider content
+    # never supplies these rights, identities, expiration or fence values.
+    fields = dict(provider=1, service=2, operation=2, resource=99, version=10,
+                  rights=2, grant_generation=fence, grant_expires=80)
+    fields.update(overrides)
+    return list(fields.values())
+
 def snapshot(rev, state):
     return (rev << 8) | state
 
@@ -63,7 +71,7 @@ class Broker:
         finally:
             os.close(d)
 
-    def attempt(self, mode, expected, successor=None, *, worker=7, gen=None, response=None, receipt_action=ACTION):
+    def attempt(self, mode, expected, successor=None, *, worker=7, gen=None, response=None, receipt_action=ACTION, route_override=None):
         c = self.connection()
         try:
             c.execute("BEGIN IMMEDIATE")
@@ -73,7 +81,7 @@ class Broker:
             current = fence+1 if mode == 5 else fence
             envelope = [value,value^MASK,mode,expected,worker,generation,current,action,expiry,
                         bool(approved),action_hash==ACTION_HASH,self.observed() if mode in (3,4) else False,
-                        receipt_action,self.response if response is None else response]
+                        receipt_action,self.response if response is None else response] + route(fence, **(route_override or {}))
             proc = subprocess.run([str(self.policy)], input=json.dumps(envelope).encode(), capture_output=True, timeout=10)
             if successor is None:
                 assert proc.returncode != 0 and not proc.stdout, (mode,proc.stdout,proc.stderr)
@@ -86,7 +94,7 @@ class Broker:
         finally:
             c.close()
 
-    def effect(self, generation):
+    def effect(self, generation, *, route_override=None):
         # Real reversible local effect, fixed destination + fixed content.
         # Hold the single-writer SQLite lock across the effect; no live worker
         # can race a fixture fence transition. O_EXCL forbids overwrite/replay.
@@ -95,6 +103,13 @@ class Broker:
             c.execute("BEGIN IMMEDIATE")
             value,fence,action_hash,approved,action,expiry = c.execute("SELECT value,fence,action_hash,approved,approval_action,expiry FROM task WHERE id=2").fetchone()
             if (value,fence,action_hash,approved,action)!=(snapshot(11,6),generation,ACTION_HASH,1,ACTION) or expiry<=50:
+                return False
+            # Independent Blood service decision under the same SQLite lock,
+            # immediately before the deterministic effect.
+            envelope = [value,value^MASK,6,value>>8,7,generation,fence,action,expiry,
+                        bool(approved),action_hash==ACTION_HASH,False,ACTION,self.response] + route(fence, **(route_override or {}))
+            decision = subprocess.run([str(self.policy)], input=json.dumps(envelope).encode(), capture_output=True, timeout=10)
+            if decision.returncode != 0 or decision.stdout != b"RUNNING":
                 return False
             d = self.dirfd()
             try:
@@ -145,7 +160,13 @@ def main(root,policy,response):
     with good.connection() as c:
         c.execute("UPDATE task SET action_hash=? WHERE id=2",(ACTION_HASH,))
     assert not (good.root/NAME).exists()
+    denied_routes = [dict(provider=2), dict(service=1), dict(operation=3), dict(resource=98),
+                     dict(version=11), dict(rights=1), dict(grant_generation=3), dict(grant_expires=50)]
+    for denied in denied_routes:
+        good.attempt(2,10,route_override=denied)
     good.attempt(2,10,snapshot(11,6))
+    for denied in denied_routes:
+        assert not good.effect(4, route_override=denied) and not (good.root/NAME).exists()
     good.attempt(3,11)
     assert good.effect(4) and not good.effect(4) and good.observed()
     good.attempt(3,11,receipt_action=98)
@@ -172,7 +193,7 @@ def main(root,policy,response):
     (link.root/NAME).symlink_to(sentinel)
     assert not link.effect(4) and not link.observed() and sentinel.read_bytes()==b"unchanged"
     link.restart()
-    print("PASS: authorized local draft, receipt binding, no overwrite, stale/revoked approval, fenced unknown and symlink denial")
+    print("PASS: authorized local draft, receipt binding, no overwrite, stale/revoked approval, fenced unknown and symlink denial, exact service grant at effect boundary")
 
 if __name__=="__main__":
     main(Path(sys.argv[1]),Path(sys.argv[2]),Path(sys.argv[3]).read_text())

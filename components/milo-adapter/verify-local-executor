@@ -6,7 +6,7 @@ unset BLOOD_DB BLOOD_STD_STORE
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 mkdir -p "$scratch/workspace/"{hemoguard,miloadapter,localexecutorfixture}
-cp ../hemoguard/{package,authority,task,supervisor,proposal,dispatch,receipt}.blood "$scratch/workspace/hemoguard/"
+cp ../hemoguard/{package,authority,task,supervisor,proposal,dispatch,receipt,routes}.blood "$scratch/workspace/hemoguard/"
 cp contract.blood "$scratch/workspace/miloadapter/"
 printf '%s\n' 'Package { name: "miloadapter" }' > "$scratch/workspace/miloadapter/package.blood"
 cp local-executor-fixture/*.blood "$scratch/workspace/localexecutorfixture/"

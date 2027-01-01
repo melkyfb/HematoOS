@@ -52,3 +52,6 @@ boot() {
 }
 boot 5 K
 boot 4 F
+boot 10 R
+boot 11 W
+for mode in 12 13 14 15 16 17 18 19 20; do boot "$mode" D; done

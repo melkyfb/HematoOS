@@ -1,0 +1,18 @@
+namespace hemoguard
+
+test "service routes require exact provider, resource, version, rights and current grant" {
+    assert routes.required(1, 1) == 1 && routes.required(2, 2) == 2
+    assert routes.required(1, 2) == 0 && routes.required(2, 1) == 0 && routes.required(3, 3) == 0
+    assert routes.allowed(1, 7, 1, 99, 10, 1, 4, 80, 1, 7, 1, 1, 99, 10, 4, 50, false)
+    assert routes.allowed(1, 7, 2, 99, 10, 2, 4, 80, 1, 7, 2, 2, 99, 10, 4, 50, true)
+    assert !routes.allowed(1, 7, 2, 99, 10, 2, 4, 80, 2, 7, 2, 2, 99, 10, 4, 50, true)
+    assert !routes.allowed(1, 7, 2, 99, 10, 2, 4, 80, 1, 8, 2, 2, 99, 10, 4, 50, true)
+    assert !routes.allowed(1, 7, 2, 99, 10, 2, 4, 80, 1, 7, 2, 2, 98, 10, 4, 50, true)
+    assert !routes.allowed(1, 7, 2, 99, 10, 2, 4, 80, 1, 7, 2, 2, 99, 11, 4, 50, true)
+    assert !routes.allowed(1, 7, 2, 99, 10, 1, 4, 80, 1, 7, 2, 2, 99, 10, 4, 50, true)
+    assert !routes.allowed(1, 7, 2, 99, 10, 2, 3, 80, 1, 7, 2, 2, 99, 10, 4, 50, true)
+    assert !routes.allowed(1, 7, 2, 99, 10, 2, 4, 50, 1, 7, 2, 2, 99, 10, 4, 50, true)
+    assert !routes.allowed(1, 7, 2, 99, 10, 2, 4, 80, 1, 7, 2, 2, 99, 10, 4, 50, false)
+    assert !routes.allowed(1, 7, 2, 99, 10, 3, 4, 80, 1, 7, 1, 1, 99, 10, 4, 50, true)
+    assert !routes.allowed(1, 7, 2, 99, 10, 15, 4, 80, 1, 7, 2, 3, 99, 10, 4, 50, true)
+}

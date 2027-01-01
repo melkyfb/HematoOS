@@ -3,7 +3,7 @@ namespace localexecutorfixture
 /// Trusted fixture transport. Provider response is data, not approval.
 priv fn decide(input: str) -> u64 fails { std.json.Bad, std.NotFound } {
     let doc = std.json.Value.parse(input)?
-    if !doc.is_array() || doc.len() != 14 { return 0 }
+    if !doc.is_array() || doc.len() != 22 { return 0 }
     let record = doc.at(0)?.as_u64() ?? 0
     let seal = doc.at(1)?.as_u64() ?? 0
     let mode = doc.at(2)?.as_u64() ?? 255
@@ -18,6 +18,17 @@ priv fn decide(input: str) -> u64 fails { std.json.Bad, std.NotFound } {
     let content_ok = doc.at(11)?.as_bool() ?? false
     let receipt_action = doc.at(12)?.as_u64() ?? 0
     let response = doc.at(13)?.as_str() ?? ""
+    let provider = doc.at(14)?.as_u64() ?? 0
+    let service_id = doc.at(15)?.as_u64() ?? 0
+    let operation = doc.at(16)?.as_u64() ?? 0
+    let resource = doc.at(17)?.as_u64() ?? 0
+    let version = doc.at(18)?.as_u64() ?? 0
+    let rights = doc.at(19)?.as_u64() ?? 0
+    let grant_generation = doc.at(20)?.as_u64() ?? 0
+    let grant_expires = doc.at(21)?.as_u64() ?? 0
+    let approval_ok = hemoguard.authority.approval_matches(1, 99, 10, 1, approved_action, 10, expires, 50, !approved)
+    let route_ok = hemoguard.routes.allowed(1, 1, 2, 99, 10, rights, grant_generation, grant_expires,
+        1, provider, service_id, operation, resource, version, current, 50, approval_ok)
     if mode == 0 {
         let next = hemoguard.proposal.pending(record, seal, 1, 1, 2, 2, expected, miloadapter.contract.accepts(response))
         if hemoguard.proposal.commit_pending(record, record, next) { return next }
@@ -29,13 +40,22 @@ priv fn decide(input: str) -> u64 fails { std.json.Bad, std.NotFound } {
         return hemoguard.supervisor.transition(record, expected, 5, false, true, false, false)
     }
     if mode == 2 {
+        if !route_ok { return 0 }
         return hemoguard.dispatch.begin(record, seal, expected, 1, 99, 1, approved_action, 10, expires, 50, !approved, worker, 7, generation, current, 80, scope_ok, scope_ok, scope_ok)
     }
     if mode == 3 || mode == 4 {
-        if !scope_ok { return 0 }
+        if !scope_ok || !route_ok { return 0 }
         return hemoguard.receipt.advance(record, seal, expected, 99, receipt_action, worker, 7, generation, current, 80, 50, content_ok, mode == 4)
     }
     if mode == 5 { return hemoguard.dispatch.fenced_unknown(record, seal, generation, current) }
+    if mode == 6 {
+        // Re-evaluate the route at the actual effect boundary without
+        // advancing the task. The broker holds its existing writer lock.
+        if !route_ok || !scope_ok || !hemoguard.supervisor.sealed(record, seal) ||
+            hemoguard.supervisor.state(record) != 6 || hemoguard.supervisor.revision(record) != expected ||
+            !hemoguard.task.lease_matches(worker, 7, generation, current, 80, 50) { return 0 }
+        return record
+    }
     0
 }
 
