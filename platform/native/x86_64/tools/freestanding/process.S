@@ -200,6 +200,24 @@ process_return:
     mov %gs:72, %rsp
     swapgs
     sysretq
+# The exception stub verified the user CS and vector. On entry the GS
+# bases still belong to the user context; recover the CPU-local kernel
+# base before reading the saved dispatcher stack. Do not resume the fault.
+process_fault:
+    mov (%rsp), %rdi
+    add $512, %rdi
+    swapgs
+    cmpq $2, %gs:56
+    jb process_fault_invalid
+    cmpq $0, %gs:48
+    je process_fault_invalid
+    mov %gs:48, %rsp
+    cld
+    jmp process_exit
+process_fault_invalid:
+    swapgs
+    jmp fatal
+
 invalid_return:
     mov $-1, %rdi
 process_exit:

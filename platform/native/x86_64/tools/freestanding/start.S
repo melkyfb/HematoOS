@@ -126,9 +126,30 @@ exception:
     cmpq $32, (%rsp)
     jae pic_irq
     cmpq $3, (%rsp)
-    jne fatal
+    jne synchronous_fault
     add $8, %rsp
     iretq
+
+# Only selected synchronous exceptions from the process ABI may terminate
+# an application. The fixed INT 0x80 probe uses CS=0x2b and stays separate.
+# CPU error codes move the saved CS by one stack word.
+synchronous_fault:
+    cmpq $0, (%rsp)              # Divide error
+    je process_fault_no_error
+    cmpq $6, (%rsp)              # Invalid opcode
+    je process_fault_no_error
+    cmpq $13, (%rsp)             # General protection
+    je process_fault_with_error
+    cmpq $14, (%rsp)             # Page fault
+    jne fatal
+process_fault_with_error:
+    cmpq $0x43, 24(%rsp)
+    jne fatal
+    jmp process_fault
+process_fault_no_error:
+    cmpq $0x43, 16(%rsp)
+    jne fatal
+    jmp process_fault
 fatal:
     # Only the vector is consumed. CPU error codes stay on the halted stack.
     mov $'!', %al
