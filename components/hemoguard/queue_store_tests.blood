@@ -1,0 +1,33 @@
+namespace hemoguard
+
+test "persisted queue only allows one structural append or retirement" {
+    let ready = supervisor.snapshot(5, 4)
+    let a = ready_queue.ticket(101, ready)
+    let b = ready_queue.ticket(102, ready)
+    let both = ready_queue.enqueue(a, 102, ready)
+    assert queue_store.successor(0, a)
+    assert queue_store.successor(a, both)
+    assert queue_store.successor(both, a) && queue_store.successor(both, b)
+    assert !queue_store.successor(0, both)
+    assert !queue_store.successor(both, 0)
+    assert !queue_store.successor(a, b)
+    assert !queue_store.successor(a, a)
+}
+
+test "queue recovery binds revision content and exact commit to queue ID" {
+    let ready = supervisor.snapshot(5, 4)
+    let old = ready_queue.enqueue(0, 101, ready)
+    let next = ready_queue.enqueue(old, 102, ready)
+    let a = queue_store.checksum(7, 1, old)
+    let b = queue_store.checksum(7, 2, next)
+    let tag = queue_store.commit_tag(7, 2, b)
+    assert queue_store.recover(7, 1, old, a, 2, next, b, 0) == 1
+    assert queue_store.recover(7, 1, old, a, 2, next, b, tag) == 2
+    assert queue_store.recover(8, 1, old, a, 2, next, b, tag) == 0
+    assert queue_store.recover(7, 1, old, a, 2, next, b ^ 1, tag) == 0
+    assert queue_store.recover(7, 1, old, a, 3, next, b, tag) == 0
+    assert queue_store.recover(7, 1, old, a, 2, next, b, tag ^ 1) == 0
+    let impossible = queue_store.checksum(7, 2, ready_queue.ticket(103, ready))
+    assert queue_store.recover(7, 1, old, a, 2, ready_queue.ticket(103, ready), impossible,
+        queue_store.commit_tag(7, 2, impossible)) == 0
+}

@@ -1,0 +1,59 @@
+namespace hemoguard.queue_store
+
+/// Private CRC-32 record domains for queue snapshots and commit markers.
+/// CRC detects accidental corruption; it is not authentication.
+@overflow(wrap)
+fn word(crc: u64, value: u64) -> u64 {
+    loop (i: u64 = 0, state: u64 = crc) {
+        if i == 8 { return state }
+        let mixed = state ^ ((value >> (i * 8)) & 255)
+        let next = loop (bit: u64 = 0, acc: u64 = mixed) {
+            if bit == 8 { break acc }
+            let mask: u64 = if (acc & 1) != 0 { 3988292384 } else { 0 }
+            continue(bit + 1, (acc >> 1) ^ mask)
+        }
+        continue(i + 1, next)
+    }
+}
+
+pub fn checksum(queue_id: u64, revision: u64, packed: u64) -> u64 {
+    word(word(word(word(4294967295, 5), queue_id), revision), packed) ^ 4294967295
+}
+
+pub fn valid(queue_id: u64, revision: u64, packed: u64, check: u64) -> bool {
+    queue_id != 0 && revision != 0 && hemoguard.ready_queue.valid(packed) &&
+        check == checksum(queue_id, revision, packed)
+}
+
+/// A single serialized queue mutation: append one ticket or remove exactly
+/// one existing ticket without reordering or replacing survivors.
+pub fn successor(previous: u64, next: u64) -> bool {
+    if previous == next || !hemoguard.ready_queue.valid(previous) || !hemoguard.ready_queue.valid(next) { return false }
+    let a = hemoguard.ready_queue.head(previous)
+    let b = hemoguard.ready_queue.tail(previous)
+    let x = hemoguard.ready_queue.head(next)
+    let y = hemoguard.ready_queue.tail(next)
+    if a == 0 { return x != 0 && y == 0 }
+    if b == 0 { return next == 0 || (x == a && y != 0) }
+    y == 0 && (x == a || x == b)
+}
+
+@overflow(wrap)
+pub fn commit_tag(queue_id: u64, revision: u64, check: u64) -> u64 {
+    (word(word(word(word(4294967295, 6), queue_id), revision), check) ^ 4294967295) + 1
+}
+
+/// 0 = reject, 1 = retain durable previous, 2 = publish exact successor.
+/// No recovery result grants authority or dispatches a task. The trusted
+/// supervisor must fence workers and revalidate every recovered ticket.
+@overflow(wrap)
+pub fn recover(queue_id: u64, old_revision: u64, old_queue: u64, old_check: u64,
+    new_revision: u64, new_queue: u64, new_check: u64, commit: u64) -> u64 {
+    if !valid(queue_id, old_revision, old_queue, old_check) { return 0 }
+    if commit == 0 { return 1 }
+    if old_revision == 18446744073709551615 || new_revision != old_revision + 1 ||
+        !valid(queue_id, new_revision, new_queue, new_check) ||
+        commit != commit_tag(queue_id, new_revision, new_check) ||
+        !successor(old_queue, new_queue) { return 0 }
+    2
+}

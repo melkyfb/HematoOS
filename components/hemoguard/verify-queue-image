@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# No service dispatch: persist and reopen synthetic queue metadata only.
+set -euo pipefail
+cd "$(dirname "$0")"
+unset BLOOD_DB BLOOD_STD_STORE
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir "$scratch/source"
+cp ./*.blood queue-fixture/main.blood "$scratch/source/"
+(cd "$scratch/source"; blood build hemoguard.queuefixture.main -o "$scratch/verifier")
+python3 - "$scratch" <<'PY'
+import json, os, pathlib, struct, subprocess, sys, zlib
+root = pathlib.Path(sys.argv[1])
+def crc(*words):
+    return zlib.crc32(struct.pack("<" + "Q" * len(words), *words))
+a, b = (4 << 16) | 101, (4 << 16) | 102
+old, new = crc(5, 7, 1, a), crc(5, 7, 2, a | (b << 32))
+tag = crc(6, 7, 2, new) + 1
+valid = [7, 1, a, old, 2, a | (b << 32), new, tag]
+wrong = crc(5, 7, 2, b)
+cases = [
+    ("committed", valid, b"NEW"),
+    ("uncommitted", valid[:-1] + [0], b"OLD"),
+    ("invalid-id", [8] + valid[1:], None),
+    ("torn-payload", valid[:5] + [valid[5] ^ 1] + valid[6:], None),
+    ("torn-commit", valid[:-1] + [tag ^ 1], None),
+    ("replacement", [7, 1, a, old, 2, b, wrong, crc(6, 7, 2, wrong) + 1], None),
+]
+for name, values, expected in cases:
+    path = root / (name + ".json")
+    with path.open("xb") as out:
+        out.write(json.dumps(values).encode())
+        out.flush()
+        os.fsync(out.fileno())
+    with path.open("rb") as inp:
+        proc = subprocess.run([str(root / "verifier")], stdin=inp, capture_output=True, timeout=10)
+    if expected is None:
+        assert proc.returncode != 0 and not proc.stdout, name
+    else:
+        assert proc.returncode == 0 and proc.stdout == expected, (name, proc.stderr)
+print("PASS: file-backed queue commit recovery without service dispatch")
+PY
