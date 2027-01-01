@@ -13,6 +13,7 @@ for component in hemofs hemodesktop hemoguard; do
     (cd "$scratch/$component"; blood test)
 done
 
+hemoguard/verify-queue-image
 hemofs/verify-index-image
 
 hemofs/verify-directory-image
