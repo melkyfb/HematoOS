@@ -80,9 +80,9 @@ timeout 45s qemu-system-x86_64 -machine q35 -accel tcg -m 128M -nodefaults \
     -drive if=pflash,format=raw,file="$scratch/vars.fd" \
     -drive if=virtio,format=raw,readonly=on,file="fat:ro:$scratch/esp" \
     -debugcon file:"$scratch/debug" || status=$?
-if [[ $status != 124 ]] || ! printf PMM8 | cmp - "$scratch/debug"; then
+if [[ $status != 124 ]] || ! printf PMM64 | cmp - "$scratch/debug"; then
     echo "UEFI smoke failed: QEMU status $status; synthetic diagnostic bytes:" >&2
     if [[ -f "$scratch/debug" ]]; then od -An -tx1 "$scratch/debug" >&2; fi
     exit 1
 fi
-echo 'PASS: Blood validated a live conventional extent and recycled eight isolated UEFI RAM pages after exit'
+echo 'PASS: Blood validated a live conventional extent and recycled all 64 isolated UEFI RAM pages and two aligned runs after exit'

@@ -1,7 +1,7 @@
 namespace pmmsmoke
 
 /// Inspect real firmware descriptors before and after ExitBootServices.
-/// Validate a uniquely covered conventional extent and recycle eight frames.
+/// Validate a uniquely covered conventional extent and recycle all 64 frames.
 /// 2^52 is a conservative representational ceiling, not a CPUID result.
 @overflow(wrap)
 pub fn main() -> u8 {
@@ -69,11 +69,11 @@ pub fn main() -> u8 {
             return 85
         }
         if phase != 1 || firmware.Handoff.pool(pool + 4096) != 0 || firmware.Handoff.pool(pool) != 1 || firmware.Handoff.pool(pool) != 0 { return 77 }
-        if core.extent.run(255, 8, 8) != 255 { return 77 }
-        loop (free: u64 = 255, index: u64 = 0) {
+        if core.extent.run(denied, 64, 64) != denied { return 77 }
+        loop (free: u64 = denied, index: u64 = 0) {
             let token = core.extent.run(free, 1, 1)
             if token == 0 {
-                if index != 8 { return 77 }
+                if index != 64 { return 77 }
                 break
             }
             let address = core.frames.address(pool, token)
@@ -81,22 +81,48 @@ pub fn main() -> u8 {
             if firmware.Handoff.mark(address, index + 1) != 1 { return 77 }
             continue(free & (token ^ denied), index + 1)
         }
-        if firmware.Handoff.claim(pool + 32768) != 0 || firmware.Handoff.claim(pool + 1) != 0 || firmware.Handoff.word(pool + 32768) != denied { return 77 }
+        if firmware.Handoff.claim(pool + 262144) != 0 || firmware.Handoff.claim(pool + 1) != 0 || firmware.Handoff.word(pool + 262144) != denied { return 77 }
         loop (index: u64 = 0) {
-            if index == 8 { break }
+            if index == 64 { break }
             if firmware.Handoff.word(pool + index * 4096) != index + 1 { return 77 }
             continue(index + 1)
         }
-        let hole = pool + 12288
+        let hole = pool + 258048
         if firmware.Handoff.release(hole + 1) != 0 || firmware.Handoff.release(hole) != 1 || firmware.Handoff.release(hole) != 0 || firmware.Handoff.word(hole) != denied || firmware.Handoff.mark(hole, 99) != 0 { return 77 }
-        if !core.extent.release_allowed(255, 0, 8) || core.extent.run(8, 1, 1) != 8 { return 77 }
+        let highest: u64 = 9223372036854775808
+        if !core.extent.release_allowed(denied, 0, highest) || core.extent.run(highest, 1, 1) != highest { return 77 }
         if firmware.Handoff.claim(hole) != 1 || firmware.Handoff.word(hole) != 0 { return 77 }
         loop (index: u64 = 0) {
-            if index == 8 { break }
+            if index == 64 { break }
             let address = pool + index * 4096
-            let expected = if index == 3 { 0 } else { index + 1 }
+            let expected = if index == 63 { 0 } else { index + 1 }
             if firmware.Handoff.word(address) != expected || firmware.Handoff.release(address) != 1 || firmware.Handoff.word(address) != denied { return 77 }
             continue(index + 1)
+        }
+        // Allocate two aligned runs from the now-free extent; recycle one
+        // while keeping the other live. The bridge denies partial/out-of-range access.
+        let first = core.extent.run(denied, 16, 16)
+        let remaining = denied ^ first
+        let second = core.extent.run(remaining, 16, 16)
+        if first != 65535 || second != 4294901760 { return 77 }
+        loop (slot: u64 = 0) {
+            if slot == 32 { break }
+            let address = core.frames.address(pool, 1 << slot)
+            if firmware.Handoff.claim(address) != 1 || firmware.Handoff.word(address) != 0 || firmware.Handoff.mark(address, slot + 100) != 1 { return 77 }
+            continue(slot + 1)
+        }
+        loop (slot: u64 = 0) {
+            if slot == 16 { break }
+            let address = core.frames.address(pool, 1 << slot)
+            if firmware.Handoff.release(address) != 1 || firmware.Handoff.word(address) != denied { return 77 }
+            continue(slot + 1)
+        }
+        if !core.extent.release_allowed(denied, remaining ^ second, first) || core.extent.run((remaining ^ second) | first, 16, 16) != first { return 77 }
+        loop (slot: u64 = 16) {
+            if slot == 32 { break }
+            let address = core.frames.address(pool, 1 << slot)
+            if firmware.Handoff.word(address) != slot + 100 || firmware.Handoff.release(address) != 1 { return 77 }
+            continue(slot + 1)
         }
         85
     }
