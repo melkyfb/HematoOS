@@ -12,3 +12,6 @@ pub fn std.u32.to_u64(x: u32) -> u64 = @intrinsic("cast");
 pub fn std.u64.to_u8(x: u64) -> u8 = @intrinsic("cast");
 pub fn std.u64.to_u16(x: u64) -> u16 = @intrinsic("cast");
 pub fn std.u64.to_u32(x: u64) -> u32 = @intrinsic("cast");
+
+// Required for signed compositor coordinates after nonnegative range checks.
+pub fn std.i64.to_u64(x: i64) -> u64 = @intrinsic("cast");

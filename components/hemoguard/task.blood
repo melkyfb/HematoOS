@@ -1,6 +1,6 @@
 namespace hemoguard.task
 
-/// Reference states local to_state this model: 1 created, 2 planning, 3 needs input,
+/// Reference states local to this model: 1 created, 2 planning, 3 needs input,
 /// 4 approval pending, 5 ready, 6 running, 7 verifying, 8 succeeded,
 /// 9 unknown outcome, 10 retry waiting, 11 failed, 12 cancelled, 13 cancelling.
 /// A revision is a compare-and-set precondition; 0 means reject/exhaustion.
@@ -22,7 +22,7 @@ pub fn lease_matches(worker: u64, owner: u64, generation: u64, current_generatio
 }
 
 /// Only the trusted supervisor evaluates transitions and persists revisions.
-/// The protected-action route always requires broker authorization to_state start.
+/// The protected-action route always requires broker authorization to start.
 /// Absence of an effect must be verified before making a retry possible.
 /// Unknown outcomes can only enter reconciliation, never repeat execution.
 pub fn transition_allowed(from_state: u64, to_state: u64, lease_ok: bool, authorized: bool, evidence: bool, effect_absent: bool) -> bool {
