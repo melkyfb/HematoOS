@@ -1,0 +1,4 @@
+Package {
+    name: "firmware"
+    ffi: Ffi { symbols: ["hemo_efi_*"] }
+}

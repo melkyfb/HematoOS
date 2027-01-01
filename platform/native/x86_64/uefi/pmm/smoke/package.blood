@@ -1,0 +1,5 @@
+Package {
+    name: "pmmsmoke"
+    entry: "pmmsmoke.main"
+    deps: [Dep { name: "core" }, Dep { name: "firmware", allow_ffi: true }]
+}
