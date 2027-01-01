@@ -18,6 +18,12 @@ pub fn main() -> u8 {
         }
         if !x86.loader.load() { return 69 }
         x86.processes.init()
+        // Alternate boot-only fixtures select the expected synchronous fault.
+        let mode = x86.Ports.in8(233)
+        if mode == 235 { return fault_probe(512) }
+        if mode == 236 { return fault_probe(518) }
+        if mode == 237 { return fault_probe(525) }
+        if mode == 238 { return fault_probe(526) }
         let a = x86.processes.spawn()
         let b = x86.processes.spawn()
         if a != 2 || b != 3 || x86.processes.spawn() != 0 { return 51 }
@@ -88,4 +94,21 @@ fn execute() -> u8 needs { x86.Atomic, x86.Ring0, x86.Mmio } {
     let pid = x86.tasks.input(handle)
     if !x86.processes.run(pid) || !x86.tasks.finish(handle, pid) { return 64 }
     2
+}
+
+/// Run a failing process, then a healthy peer and finally reuse the failed
+/// slot. The kernel stack, address space and frame pool must be restored.
+pub fn fault_probe(expected: u64) -> u8 needs { x86.Atomic, x86.Ring0, x86.Mmio } {
+    let a = x86.processes.spawn()
+    let b = x86.processes.spawn()
+    if a != 2 || b != 3 { return 70 }
+    if x86.processes.run(a) || x86.Ring0.read_cr3() != 4096 { return 71 }
+    if x86.processes.reap(a) != expected || x86.processes.reap(a) != 256 { return 72 }
+    if !x86.processes.run(b) || x86.processes.reap(b) != b { return 73 }
+    if x86.Ring0.read_cr3() != 4096 { return 74 }
+    let fresh = x86.processes.spawn()
+    if fresh != 4 || x86.processes.run(a) || x86.processes.run(fresh) { return 76 }
+    if x86.processes.reap(fresh) != expected || x86.Ring0.read_cr3() != 4096 { return 77 }
+    if x86.Atomic.load(143616) != 255 { return 78 }
+    75
 }

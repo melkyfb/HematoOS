@@ -14,6 +14,7 @@ Status: **v0.2 proposal baseline**. Vision and naming decisions reflect the defi
 | ADR-08 | Original Blood code; audited crypto requires an explicit decision | Exception pending | Native profile remains experimental until validation |
 | ADR-09 | HemoCompat in subsets, after MVP | Recommended proposal | Per-program matrix |
 | ADR-10 | Local-first data with opt-in synchronization | Recommended proposal | Privacy and export |
+| ADR-11 | [Contain selected synchronous process faults](11-user-fault-containment.md) | Proposed | Terminate one process instead of the guest for selected Ring 3 exceptions |
 
 Each implemented ADR should have its own document with context, options considered, decision, impact, requirements, threat model, tests, evidence, owners, date, and reversal condition. Do not change a frozen contract without an additional ADR.
 

@@ -67,7 +67,9 @@ if [[ -n ${BLOOD_FS_COMPILER:-} ]]; then
 fi
 
 # Inject CPU exceptions directly into the same startup object as a Blood ELF.
-as --64 start.S -o "$tmp/start.o"
+# Use the same preprocessed startup as the freestanding linker.
+"${BLOOD_CC:-clang}" --target=x86_64-unknown-none-elf -ffreestanding -fno-pic \
+    -mno-red-zone -mcmodel=small -mgeneral-regs-only -c start.S -o "$tmp/start.o"
 probe() {
     printf '.global blood_entry\nblood_entry:\n%s\nmov $88, %%al\nret\n.section .note.GNU-stack,"",@progbits\n' "$2" |
         as --64 -o "$tmp/probe.o"
