@@ -111,3 +111,50 @@ PY
 wal_boot 3 F "$tmp/torn-redo.img"
 wal_boot 3 F "$tmp/torn-commit.img"
 echo 'PASS: VirtIO OUT and FLUSH persisted separate redo/commit records; restart and corruption matrix'
+
+# Cleanup must never precede a verified checkpoint. Preserve the committed
+# journal when the new home page is invalid, or when cleanup is premature.
+sha256sum "$tmp/wal.img" > "$tmp/before-checkpoint.sha"
+wal_boot 5 F "$tmp/wal.img"
+wal_boot 6 F "$tmp/wal.img"
+sha256sum -c "$tmp/before-checkpoint.sha"
+wal_boot 4 H "$tmp/wal.img"
+wal_boot 3 N "$tmp/wal.img"
+python3 - "$tmp" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+data = (root/"wal.img").read_bytes()
+assert data[1536:2048] == data[512:1024] and any(data[1536:2048])
+damaged = bytearray(data)
+damaged[1560] ^= 1
+(root/"torn-home.img").write_bytes(damaged)
+PY
+wal_boot 3 N "$tmp/torn-home.img"
+sha256sum "$tmp/torn-home.img" > "$tmp/torn-home.sha"
+wal_boot 5 F "$tmp/torn-home.img"
+wal_boot 6 F "$tmp/torn-home.img"
+sha256sum -c "$tmp/torn-home.sha"
+wal_boot 6 F "$tmp/wal.img"
+wal_boot 5 K "$tmp/wal.img"
+wal_boot 3 N "$tmp/wal.img"
+wal_boot 6 R "$tmp/wal.img"
+wal_boot 3 N "$tmp/wal.img"
+sha256sum "$tmp/wal.img" > "$tmp/retired.sha"
+for mode in 1 2 4 5 6; do wal_boot "$mode" F "$tmp/wal.img"; done
+sha256sum -c "$tmp/retired.sha"
+python3 - "$tmp" <<'PY'
+import pathlib, struct, sys, zlib
+root = pathlib.Path(sys.argv[1])
+data = (root/"wal.img").read_bytes()
+crc = lambda *words: zlib.crc32(struct.pack("<"+"Q"*len(words),*words))
+sector = lambda *words: struct.pack("<"+"Q"*len(words),*words).ljust(512,b"\0")
+assert data[:512] == sector(7,1,1971210,crc(1,7,1,1971210))
+assert not any(data[512:1536])
+assert data[1536:2048] == sector(7,2,504631050,crc(1,7,2,504631050))
+assert not any(data[2048:])
+damaged = bytearray(data)
+damaged[1560] ^= 1
+(root/"retired-corrupt-home.img").write_bytes(damaged)
+PY
+wal_boot 3 F "$tmp/retired-corrupt-home.img"
+echo 'PASS: committed replacement checkpointed, verified, and retired in ordered steps'

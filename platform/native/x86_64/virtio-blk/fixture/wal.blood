@@ -1,14 +1,29 @@
 namespace virtiosmoke.wal
 
-/// Only the private three-sector test image on the fixed writable VirtIO device is supported.
-/// The old node is immutable; sector 1 is redo, sector 2 is commit.
+/// Private four-sector test image: immutable old node, redo, commit, checkpoint.
 @overflow(wrap)
 fn empty_from(address: u64, offset: u64) -> bool needs { x86.Mmio } {
     loop (i: u64 = offset) {
-    if i == 512 { return true }
-    if x86.Mmio.read64(address + i) != 0 { return false }
-    continue(i + 8)
+        if i == 512 { return true }
+        if x86.Mmio.read64(address + i) != 0 { return false }
+        continue(i + 8)
     }
+}
+
+@overflow(wrap)
+fn zero_sector(address: u64) needs { x86.Mmio } {
+    loop (offset: u64 = 0) {
+        if offset == 512 { return }
+        x86.Mmio.write64(address + offset, 0)
+        continue(offset + 8)
+    }
+}
+
+@overflow(wrap)
+fn replacement(address: u64, check: u64) -> bool needs { x86.Mmio } {
+    empty_from(address, 32) && x86.Mmio.read64(address) == 7 &&
+        x86.Mmio.read64(address + 8) == 2 && x86.Mmio.read64(address + 16) == 504631050 &&
+        x86.Mmio.read64(address + 24) == check && hemofs.indexblock.valid(7, 2, 504631050, check)
 }
 
 @overflow(wrap)
@@ -16,45 +31,73 @@ pub fn run(mode: u8) -> u8 needs { x86.Ports, x86.Cpu, x86.Mmio } {
     let old: u64 = 163840
     let redo: u64 = 164352
     let commit: u64 = 164864
-    if !x86.e820.usable(old, 1536) { return 70 }
-    if !virtiosmoke.block.read_sector(0, old) || !virtiosmoke.block.read_sector(1, redo) || !virtiosmoke.block.read_sector(2, commit) { return 70 }
+    let home: u64 = 165376
+    if !x86.e820.usable(old, 2048) { return 70 }
+    if !virtiosmoke.block.read_sector(0, old) || !virtiosmoke.block.read_sector(1, redo) ||
+        !virtiosmoke.block.read_sector(2, commit) || !virtiosmoke.block.read_sector(3, home) { return 70 }
     let id = x86.Mmio.read64(old)
     let generation = x86.Mmio.read64(old + 8)
     let keys = x86.Mmio.read64(old + 16)
     let check = x86.Mmio.read64(old + 24)
     if id != 7 || generation != 1 || keys != 1971210 || !empty_from(old, 32) || !hemofs.indexblock.valid(id, generation, keys, check) { return 70 }
     let redo_check = hemofs.indexblock.checksum(id, 2, 504631050)
+    let tag = hemofs.indexblock.commit_tag(id, 2, redo_check)
+    let redo_valid = replacement(redo, redo_check)
+    let home_valid = replacement(home, redo_check)
+    let home_empty = empty_from(home, 0)
+    let commit_empty = empty_from(commit, 0)
+    let committed = redo_valid && empty_from(commit, 24) && x86.Mmio.read64(commit) == id &&
+        x86.Mmio.read64(commit + 8) == 2 && x86.Mmio.read64(commit + 16) == tag &&
+        hemofs.indexblock.recover(id, generation, keys, check, 2, 504631050, redo_check, tag) == 2
+
     if mode == 1 {
-        if !empty_from(redo, 0) || !empty_from(commit, 0) { return 70 }
+        if !home_empty || !empty_from(redo, 0) || !commit_empty { return 70 }
         x86.Mmio.write64(redo, id)
         x86.Mmio.write64(redo + 8, 2)
         x86.Mmio.write64(redo + 16, 504631050)
         x86.Mmio.write64(redo + 24, redo_check)
-        // The writable VirtIO request returns true only after FLUSH completes.
         if !virtiosmoke.block.write_sector(1, redo) { return 70 }
         return 68
     }
-    let redo_id = x86.Mmio.read64(redo)
-    let next = x86.Mmio.read64(redo + 8)
-    let new_keys = x86.Mmio.read64(redo + 16)
-    let new_check = x86.Mmio.read64(redo + 24)
-    let tag = hemofs.indexblock.commit_tag(id, next, new_check)
     if mode == 2 {
-        // Never issue a commit for an unvalidated replacement.
-        if !empty_from(commit, 0) || !empty_from(redo, 32) || redo_id != id || next != 2 || new_keys != 504631050 || new_check != redo_check { return 70 }
+        if !home_empty || !commit_empty || !redo_valid { return 70 }
         x86.Mmio.write64(commit, id)
-        x86.Mmio.write64(commit + 8, next)
+        x86.Mmio.write64(commit + 8, 2)
         x86.Mmio.write64(commit + 16, tag)
         if !virtiosmoke.block.write_sector(2, commit) { return 70 }
         return 67
     }
-    if mode != 3 { return 70 }
-    if empty_from(commit, 0) {
-        // A missing commit does not expose arbitrary torn redo bytes.
-        if hemofs.indexblock.recover(id, generation, keys, check, next, new_keys, new_check, 0) == 1 { return 79 }
+    if mode == 3 {
+        // A fully validated checkpoint is authoritative even while the log
+        // is retired. A torn checkpoint needs a still-valid committed log.
+        if home_valid || committed { return 78 }
+        if home_empty && commit_empty { return 79 }
         return 70
     }
-    if redo_id != id || !empty_from(redo, 32) || !empty_from(commit, 24) || x86.Mmio.read64(commit) != id || x86.Mmio.read64(commit + 8) != next { return 70 }
-    if hemofs.indexblock.recover(id, generation, keys, check, next, new_keys, new_check, x86.Mmio.read64(commit + 16)) == 2 { return 78 }
+    if mode == 4 {
+        // Commit is durable before exposing the second home sector.
+        if !committed || !home_empty { return 70 }
+        loop (offset: u64 = 0) {
+            if offset == 512 { break }
+            x86.Mmio.write64(home + offset, x86.Mmio.read64(redo + offset))
+            continue(offset + 8)
+        }
+        if !virtiosmoke.block.write_sector(3, home) || !virtiosmoke.block.read_sector(3, home) || !replacement(home, redo_check) { return 70 }
+        return 72
+    }
+    if mode == 5 {
+        // Clear commit only after independently reading a valid checkpoint.
+        if !home_valid || !committed { return 70 }
+        zero_sector(commit)
+        if !virtiosmoke.block.write_sector(2, commit) || !virtiosmoke.block.read_sector(2, commit) || !empty_from(commit, 0) { return 70 }
+        return 75
+    }
+    if mode == 6 {
+        // Clear redo only when checkpoint is valid and commit is retired.
+        if !home_valid || !commit_empty || !redo_valid { return 70 }
+        zero_sector(redo)
+        if !virtiosmoke.block.write_sector(1, redo) || !virtiosmoke.block.read_sector(1, redo) || !empty_from(redo, 0) { return 70 }
+        return 82
+    }
     70
 }
