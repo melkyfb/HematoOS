@@ -1,5 +1,5 @@
 # Experimental x64 UEFI application boundary. Microsoft x64 ABI.
-# Fixed LoaderData stack and one separately allocated ELF LoaderCode page.
+# Fixed LoaderData stack and separate allocated ELF LoaderCode and LoaderData pages.
 # Only for disposable QEMU/OVMF guests; never install on a real EFI partition.
 .section .text
 .globl efi_main
@@ -61,11 +61,11 @@ efi_main:
     mov stack_base(%rip), %rax
     movabs $0x48454d4f5354414b, %rcx
     mov %rcx, (%rax)                  # diagnostic canary, not a guard page
-    # Validate the embedded ELF64 header and its sole RX PT_LOAD.
+    # Validate the embedded ELF64 header and the exact RX and RW PT_LOAD pair.
     lea kernel_elf(%rip), %rsi
     lea kernel_elf_end(%rip), %r11
     sub %rsi, %r11
-    cmp $120, %r11
+    cmp $8200, %r11
     jb failed
     cmpl $0x464c457f, (%rsi)
     jne failed
@@ -85,7 +85,7 @@ efi_main:
     jne failed
     cmpw $56, 54(%rsi)
     jne failed
-    cmpw $1, 56(%rsi)
+    cmpw $2, 56(%rsi)
     jne failed
     cmpl $1, 64(%rsi)
     jne failed
@@ -98,6 +98,24 @@ efi_main:
     cmpq $33554432, 88(%rsi)
     jne failed
     cmpq $4096, 112(%rsi)
+    jne failed
+    # The second PHDR is a disjoint RW page with eight file-backed bytes
+    # and 4088 BSS bytes. Reject unexpected layout before allocation.
+    cmpl $1, 120(%rsi)
+    jne failed
+    cmpl $6, 124(%rsi)
+    jne failed
+    cmpq $8192, 128(%rsi)
+    jne failed
+    cmpq $33558528, 136(%rsi)
+    jne failed
+    cmpq $33558528, 144(%rsi)
+    jne failed
+    cmpq $8, 152(%rsi)
+    jne failed
+    cmpq $4096, 160(%rsi)
+    jne failed
+    cmpq $4096, 168(%rsi)
     jne failed
     mov 96(%rsi), %rax
     test %rax, %rax
@@ -141,6 +159,32 @@ efi_main:
     mov 96(%rsi), %rcx
     add $4096, %rsi
     mov kernel_base(%rip), %rdi
+    rep movsb
+    # EfiLoaderData independently reserves the adjacent RW page.
+    movq $33558528, kernel_data_base(%rip)
+    mov 40(%r13), %rax
+    mov $2, %ecx
+    mov $2, %edx
+    mov $1, %r8d
+    lea kernel_data_base(%rip), %r9
+    call *%rax
+    test %rax, %rax
+    jnz failed
+    cmpq $33558528, kernel_data_base(%rip)
+    jne failed
+    # Poison the page, then explicitly clear it to prove BSS initialization.
+    mov kernel_data_base(%rip), %rdi
+    mov $-1, %rax
+    mov $512, %ecx
+    rep stosq
+    mov kernel_data_base(%rip), %rdi
+    xor %eax, %eax
+    mov $512, %ecx
+    rep stosq
+    lea kernel_elf(%rip), %rsi
+    add $8192, %rsi
+    mov kernel_data_base(%rip), %rdi
+    mov $8, %ecx
     rep movsb
     mov $3, %ebx
 retry_map:
@@ -285,6 +329,8 @@ kernel_elf_end:
 kernel_base:
     .space 8
 kernel_entry:
+    .space 8
+kernel_data_base:
     .space 8
 map_bytes:
     .space 8

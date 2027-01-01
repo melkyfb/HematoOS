@@ -1,17 +1,16 @@
-# Independent ELF kernel entry smoke
+# Independent ELF RX/RW kernel entry smoke
 
-This isolated QEMU/OVMF fixture builds a separate scalar Blood ELF64 executable
-with one RX PT_LOAD at 32 MiB. The PE32+ loader embeds the ELF bytes, validates
-the header, exact segment permissions/address/alignment, file/memory extent,
-and file-backed entry. It reserves exactly one EfiLoaderCode page at the fixed
-address, zeroes it and copies the segment before taking the final memory map.
-Blood verifies the LoaderCode and LoaderData stack ownership in the final map.
-After ExitBootServices the loader calls the independent SysV ELF entry on the
-reserved stack and checks its result; the exact marker is ELFK.
+The PE32+ fixture validates exactly two separate ELF64 PT_LOAD segments: a
+one-page RX code extent at 32 MiB and a disjoint RW page containing eight
+initialized bytes and 4088 BSS bytes. It checks header/offset/flags/size/entry
+before reserving each page with the appropriate UEFI memory type. The RW page
+is poisoned then explicitly zeroed and populated. Blood verifies descriptor
+ownership in the final map, and the independent SysV Blood ELF reads its
+initialized value, checks every BSS word, rejects out-of-range access, and
+writes/restores its final BSS word after ExitBootServices. The narrow assembly
+accessors cannot address outside the ELF's data page. Success emits ELFK.
 
-Run `BLOOD_SOURCE=/path/to/pinned/blood ./verify` with the existing native
-toolchain. This is a one-page embedded diagnostic, not a general ELF file
-loader, external file reader, kernel ABI, new page tables, or real hardware
-support. The use of firmware's existing identity mapping does not enforce
-kernel W^X; the ELF header permissions are validated, not installed. The
-fixture refuses unsupported ELF layouts and uses a disposable guest only.
+This remains an embedded fixed-layout diagnostic, not a generic ELF reader,
+production kernel ABI, or a new paging implementation. The firmware identity
+mapping is still used; segment flags are validated but kernel W^X has not
+been installed.

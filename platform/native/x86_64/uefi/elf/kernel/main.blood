@@ -1,4 +1,22 @@
 namespace elfkernel
 
-/// Independent freestanding ELF entry; the loader checks this result.
-pub fn main() -> u8 { 75 }
+/// Exact scalar access to this ELF's own initialized data and BSS page.
+pub extern service Payload {
+    fn word(index: u64) -> u64 = "hemo_kernel_data_word"
+    fn tail(value: u64) -> u64 = "hemo_kernel_data_tail"
+}
+
+pub fn main() -> u8 {
+    provide { elfkernel.Payload } {
+        if elfkernel.Payload.word(0) != 5207657929308652081 { return 77 }
+        loop (i: u64 = 1) {
+            if i == 512 { break }
+            if elfkernel.Payload.word(i) != 0 { return 77 }
+            continue(i + 1)
+        }
+        if elfkernel.Payload.word(512) != 18446744073709551615 { return 77 }
+        if elfkernel.Payload.tail(123456) != 123456 || elfkernel.Payload.word(511) != 123456 { return 77 }
+        if elfkernel.Payload.tail(0) != 0 || elfkernel.Payload.word(511) != 0 { return 77 }
+        75
+    }
+}

@@ -1,1 +1,5 @@
-Package { name: "elfkernel", entry: "elfkernel.main" }
+Package {
+    name: "elfkernel"
+    entry: "elfkernel.main"
+    ffi: Ffi { symbols: ["hemo_kernel_data_word", "hemo_kernel_data_tail"] }
+}
