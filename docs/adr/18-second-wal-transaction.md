@@ -1,0 +1,5 @@
+# ADR-18 — Reuse the retired journal for a second transaction
+
+Proposed, 2027-01-01. On the private five-sector VirtIO test image only, generation three inserts key 40 into the generation-two B-tree node and uses the same redo and commit sectors. Entry requires an independently validated generation-two checkpoint and both empty journal sectors. LBA 4 becomes the third home; LBA 0 and LBA 3 remain unchanged. Each transition persists through OUT, FLUSH, and when checkpointing or retiring, independent readback. The original recovery operation understands generation three and rejects stale generation-two commit paired with generation-three redo. It never falls back silently after a nonzero corrupted generation-three checkpoint without a valid committed log. An entirely erased newest home after log retirement is still indistinguishable from absence.
+
+The fixture stops after two transactions. It is not wraparound, a general filesystem, power-loss proof, or authenticated storage format. All tests use disposable VM images and compare sector contents and unchanged hashes after rejected mutations. No new public disk ABI. Revert with its tests if verification fails.

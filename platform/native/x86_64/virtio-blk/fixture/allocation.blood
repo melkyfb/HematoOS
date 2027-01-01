@@ -1,0 +1,104 @@
+namespace virtiosmoke.allocation
+
+/// Private allocator image: sectors 5/6 hold alternate CRC-bound map
+/// snapshots. Bits 0..7 own sectors 7..14. This is not a disk ABI.
+@overflow(wrap)
+fn tail_zero(address: u64, start: u64) -> bool needs { x86.Mmio } {
+    loop (offset: u64 = start) {
+        if offset == 512 { return true }
+        if x86.Mmio.read64(address + offset) != 0 { return false }
+        continue(offset + 8)
+    }
+}
+
+fn valid(address: u64) -> bool needs { x86.Mmio } {
+    let generation = x86.Mmio.read64(address + 8)
+    let bitmap = x86.Mmio.read64(address + 16)
+    x86.Mmio.read64(address) == 99 && generation != 0 && bitmap <= 255 &&
+        x86.Mmio.read64(address + 24) == hemofs.indexblock.checksum(99, generation, bitmap) && tail_zero(address, 32)
+}
+
+@overflow(wrap)
+fn zero(address: u64) needs { x86.Mmio } {
+    loop (offset: u64 = 0) {
+        if offset == 512 { return }
+        x86.Mmio.write64(address + offset, 0)
+        continue(offset + 8)
+    }
+}
+
+/// Select only valid adjacent snapshots. A nonempty corrupt slot is
+/// ambiguous and fails closed, even if the other copy remains valid.
+@overflow(wrap)
+pub fn run(mode: u8) -> u8 needs { x86.Ports, x86.Cpu, x86.Mmio } {
+    let a: u64 = 166400
+    let b: u64 = 166912
+    if !x86.e820.usable(163840, 7680) || !virtiosmoke.block.read_sector(5, a) ||
+        !virtiosmoke.block.read_sector(6, b) { return 70 }
+    if !valid(a) { return 70 }
+    let ga = x86.Mmio.read64(a + 8)
+    let gb = x86.Mmio.read64(b + 8)
+    let ma = x86.Mmio.read64(a + 16)
+    let mb = x86.Mmio.read64(b + 16)
+    let empty_b = tail_zero(b, 0)
+    if empty_b {
+        if ga != 1 || ma != 0 { return 70 }
+    } else {
+        if !valid(b) || ga == gb || (if ga > gb { ga - gb } else { gb - ga }) != 1 { return 70 }
+        let delta = ma ^ mb
+        if delta == 0 || (delta & (delta - 1)) != 0 { return 70 }
+    }
+    let current = if empty_b || ga > gb { a } else { b }
+    let target = if current == a { b } else { a }
+    let generation = x86.Mmio.read64(current + 8)
+    let bitmap = x86.Mmio.read64(current + 16)
+    // Validate allocated blocks, but never expose unallocated payloads.
+    loop (index: u64 = 0) {
+        if index == 8 { break }
+        if (bitmap & (1 << index)) != 0 {
+            let sector = 7 + index
+            let buffer = 163840 + sector * 512
+            if !virtiosmoke.block.read_sector(sector, buffer) || x86.Mmio.read64(buffer) != 1000 + index ||
+                !tail_zero(buffer, 8) { return 70 }
+        }
+        continue(index + 1)
+    }
+    if mode == 12 {
+        if bitmap == 0 { return 65 }
+        if bitmap == 1 { return 66 }
+        if bitmap == 3 { return 67 }
+        if bitmap == 2 { return 68 }
+        return 70
+    }
+    if generation == 18446744073709551615 { return 70 }
+    let candidates = if mode == 13 { bitmap ^ 255 } else { bitmap }
+    if candidates == 0 { return 70 }
+    let index = loop (i: u64 = 0) {
+        if (candidates & (1 << i)) != 0 { break i }
+        continue(i + 1)
+    }
+    let mask = 1 << index
+    if mode == 13 {
+        // Initialize an unowned sector and flush before publishing its bit.
+        // A crash here leaves the sector unowned and safely reinitializable.
+        let sector = 7 + index
+        let buffer = 163840 + sector * 512
+        zero(buffer)
+        x86.Mmio.write64(buffer, 1000 + index)
+        if !virtiosmoke.block.write_sector(sector, buffer) || !virtiosmoke.block.read_sector(sector, buffer) ||
+            x86.Mmio.read64(buffer) != 1000 + index || !tail_zero(buffer, 8) { return 70 }
+    }
+    // Release changes only metadata: do not destroy data still owned by
+    // the older snapshot. Reallocation overwrites before publishing.
+    let next = bitmap ^ mask
+    let sector = if target == a { 5 } else { 6 }
+    zero(target)
+    x86.Mmio.write64(target, 99)
+    x86.Mmio.write64(target + 8, generation + 1)
+    x86.Mmio.write64(target + 16, next)
+    x86.Mmio.write64(target + 24, hemofs.indexblock.checksum(99, generation + 1, next))
+    if !virtiosmoke.block.write_sector(sector, target) || !virtiosmoke.block.read_sector(sector, target) ||
+        !valid(target) || x86.Mmio.read64(target + 8) != generation + 1 ||
+        x86.Mmio.read64(target + 16) != next { return 70 }
+    if mode == 13 { 80 } else { 82 }
+}
