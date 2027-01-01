@@ -1,4 +1,4 @@
-# Test disk layout: boot sector followed by 96 sectors of trusted ELF64.
+# Test disk: 96 kernel sectors; with a user ELF, 25 additional sectors.
 .code16
 .global _start
 _start:
@@ -59,7 +59,12 @@ fail:
 .balign 8
 packet:
     .byte 16, 0
+.ifdef BLOOD_USER
+    # 121 sectors (60.5 KiB) stay within the 64 KiB BIOS DMA window.
+    .word 121, 0, 0x1000
+.else
     .word 96, 0, 0x1000
+.endif
     .quad 1
 gdt:
     .quad 0
@@ -96,6 +101,15 @@ segment:
     add $56, %ebx
     dec %ebp
     jnz segment
+
+.ifdef BLOOD_USER
+    # The kernel segments have been copied. Move the user length and
+    # maximum payload to the original ABI addresses, after kernel use.
+    mov $0x1c000, %esi
+    mov $0x18ff8, %edi
+    mov $3074, %ecx
+    rep movsl
+.endif
 
     # Identity map the first 4 MiB using two large pages.
     mov $0x1000, %edi

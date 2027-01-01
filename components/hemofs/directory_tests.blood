@@ -1,0 +1,40 @@
+namespace hemofs
+
+test "directory components reject paths traversal separators holes and unsupported bytes" {
+    assert directory.valid_name(65) && directory.valid_name(97)
+    assert directory.valid_name(6513249)
+    assert !directory.valid_name(0) && !directory.valid_name(46) && !directory.valid_name(11822)
+    assert !directory.valid_name(47) && !directory.valid_name(58) && !directory.valid_name(92)
+    assert !directory.valid_name(4259905) && !directory.valid_name(195)
+    assert !directory.valid_name(72057594037927936)
+}
+
+test "directory lookup binds parent generation exact case and unique object identity" {
+    let a = directory.reference(10, 1, 1)
+    let b = directory.reference(11, 2, 2)
+    let check = directory.checksum(7, 1, 65, a, 97, b)
+    assert directory.lookup(7, 1, 65, a, 97, b, check, 65) == a
+    assert directory.lookup(7, 1, 65, a, 97, b, check, 97) == b
+    assert directory.lookup(8, 1, 65, a, 97, b, check, 65) == 0
+    assert directory.lookup(7, 2, 65, a, 97, b, check, 65) == 0
+    assert directory.lookup(7, 1, 65, a, 97, b, check, 66) == 0
+    assert !directory.valid(7, 1, 65, a, 65, b, directory.checksum(7, 1, 65, a, 65, b))
+    assert !directory.valid(7, 1, 0, 0, 97, b, directory.checksum(7, 1, 0, 0, 97, b))
+    let alias = directory.reference(10, 2, 1)
+    assert !directory.valid(7, 1, 65, a, 97, alias, directory.checksum(7, 1, 65, a, 97, alias))
+    let cyclic = directory.reference(7, 1, 2)
+    assert !directory.valid(7, 1, 65, cyclic, 0, 0, directory.checksum(7, 1, 65, cyclic, 0, 0))
+}
+
+test "directory replacement requires exact consecutive commit and rejects torn names" {
+    let a = directory.reference(10, 1, 1)
+    let b = directory.reference(11, 1, 2)
+    let old = directory.checksum(7, 1, 65, a, 0, 0)
+    let next = directory.checksum(7, 2, 65, a, 66, b)
+    let tag = directory.commit_tag(7, 2, next)
+    assert directory.recover(7, 1, 65, a, 0, 0, old, 2, 65, a, 66, b, next, 0) == 1
+    assert directory.recover(7, 1, 65, a, 0, 0, old, 2, 65, a, 66, b, next, tag) == 2
+    assert directory.recover(7, 1, 65, a, 0, 0, old, 2, 65, a, 67, b, next, tag) == 0
+    assert directory.recover(7, 1, 65, a, 0, 0, old, 3, 65, a, 66, b, next, tag) == 0
+    assert directory.recover(7, 1, 65, a, 0, 0, old + 1, 2, 65, a, 66, b, next, tag) == 0
+}
