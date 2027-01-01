@@ -1,0 +1,86 @@
+namespace hemofs.directory
+
+/// Private two-entry directory page. A component is up to seven ASCII
+/// bytes, little endian, case sensitive, with no holes or path separators.
+/// Unicode/NFC, longer names and recursive trees are deliberately deferred.
+@overflow(wrap)
+pub fn valid_name(value: u64) -> bool {
+    if value == 0 || value >> 56 != 0 || value == 46 || value == 11822 { return false }
+    loop (rest: u64 = value) {
+        if rest == 0 { return true }
+        let byte = rest & 255
+        if !((byte >= 48 && byte <= 57) || (byte >= 65 && byte <= 90) ||
+            (byte >= 97 && byte <= 122) || byte == 45 || byte == 46 || byte == 95) { return false }
+        continue(rest >> 8)
+    }
+}
+
+/// Reference binds the object ID and generation; kind 1=file, 2=directory.
+pub fn reference(object_id: u64, generation: u64, kind: u64) -> u64 {
+    if object_id == 0 || object_id > 65535 || generation == 0 || generation > 65535 ||
+        (kind != 1 && kind != 2) { return 0 }
+    object_id | (generation << 16) | (kind << 32)
+}
+
+pub fn object_id(value: u64) -> u64 { value & 65535 }
+pub fn valid_reference(value: u64) -> bool {
+    value != 0 && reference(object_id(value), (value >> 16) & 65535, value >> 32) == value
+}
+
+fn valid_entry(parent: u64, name: u64, target: u64) -> bool {
+    valid_name(name) && valid_reference(target) && object_id(target) != parent
+}
+
+fn pair_valid(parent: u64, name_a: u64, target_a: u64, name_b: u64, target_b: u64) -> bool {
+    if name_a == 0 { return target_a == 0 && name_b == 0 && target_b == 0 }
+    if !valid_entry(parent, name_a, target_a) { return false }
+    if name_b == 0 { return target_b == 0 }
+    valid_entry(parent, name_b, target_b) && name_a != name_b && object_id(target_a) != object_id(target_b)
+}
+
+@overflow(wrap)
+fn word(crc: u64, value: u64) -> u64 {
+    loop (i: u64 = 0, state: u64 = crc) {
+        if i == 8 { return state }
+        continue(i + 1, hemofs.journal.crc32_byte(state, (value >> (i * 8)) & 255))
+    }
+}
+
+/// Domain 3 distinguishes directory pages from existing index node records.
+pub fn checksum(parent: u64, generation: u64, name_a: u64, target_a: u64, name_b: u64, target_b: u64) -> u64 {
+    let state = word(word(word(4294967295, 3), parent), generation)
+    hemofs.journal.crc32_finish(word(word(word(word(state, name_a), target_a), name_b), target_b))
+}
+
+pub fn valid(parent: u64, generation: u64, name_a: u64, target_a: u64, name_b: u64, target_b: u64, check: u64) -> bool {
+    parent != 0 && parent <= 65535 && generation != 0 &&
+        pair_valid(parent, name_a, target_a, name_b, target_b) &&
+        check == checksum(parent, generation, name_a, target_a, name_b, target_b)
+}
+
+/// Parent/generation are from the expected directory identity, not a path
+/// supplied by an untrusted caller. The returned reference conveys no rights.
+pub fn lookup(parent: u64, generation: u64, name_a: u64, target_a: u64, name_b: u64, target_b: u64, check: u64, query: u64) -> u64 {
+    if !valid_name(query) || !valid(parent, generation, name_a, target_a, name_b, target_b, check) { return 0 }
+    if query == name_a { return target_a }
+    if query == name_b { return target_b }
+    0
+}
+
+/// Domain 4: bind durable commit to the directory's exact successor.
+@overflow(wrap)
+pub fn commit_tag(parent: u64, generation: u64, check: u64) -> u64 {
+    hemofs.journal.crc32_finish(word(word(word(word(4294967295, 4), parent), generation), check)) + 1
+}
+
+/// 0 stop, 1 retain old, 2 publish complete committed successor.
+@overflow(wrap)
+pub fn recover(parent: u64, old_generation: u64, old_a: u64, old_ref_a: u64, old_b: u64, old_ref_b: u64, old_check: u64,
+    new_generation: u64, new_a: u64, new_ref_a: u64, new_b: u64, new_ref_b: u64, new_check: u64, commit: u64) -> u64 {
+    if !valid(parent, old_generation, old_a, old_ref_a, old_b, old_ref_b, old_check) { return 0 }
+    if commit == 0 { return 1 }
+    if old_generation == 18446744073709551615 || new_generation != old_generation + 1 { return 0 }
+    if !valid(parent, new_generation, new_a, new_ref_a, new_b, new_ref_b, new_check) ||
+        commit != commit_tag(parent, new_generation, new_check) { return 0 }
+    hemofs.journal.recovery_action(old_generation, new_generation, new_generation, true, true, true)
+}
