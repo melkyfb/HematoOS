@@ -27,6 +27,8 @@ pub fn main() -> u8 {
         if mode == 239 { return fault_probe(526, 2097152) }
         if mode == 240 { return fault_probe(526, 4194304) }
         if mode == 241 { return fault_probe(526, 4198400) }
+        if mode == 242 { return vm_probe() }
+        if mode == 243 || mode == 244 { return fault_probe(526, 4206592) }
         let a = x86.processes.spawn()
         let b = x86.processes.spawn()
         if a != 2 || b != 3 || x86.processes.spawn() != 0 { return 51 }
@@ -140,6 +142,29 @@ fn extent_clear(root: u64) -> bool needs { x86.Mmio } {
     loop (offset: u64 = 0) {
         if offset == 24576 { return true }
         if x86.Mmio.read64(root + offset) != 0 { return false }
+        continue(offset + 8)
+    }
+}
+
+@overflow(wrap)
+fn vm_probe() -> u8 needs { x86.Atomic, x86.Mmio, x86.Ring0 } {
+    let a = x86.processes.spawn()
+    let b = x86.processes.spawn()
+    if a != 2 || b != 3 { return 70 }
+    if !x86.processes.run(a) || !x86.processes.run(b) { return 70 }
+    if x86.Mmio.read64(4063232) != a || x86.Mmio.read64(4067328) != b { return 70 }
+    if x86.processes.reap(a) != a || !page_clear(4063232) || x86.Mmio.read64(4067328) != b { return 70 }
+    if x86.processes.reap(b) != b || !page_clear(4067328) { return 70 }
+    let fresh = x86.processes.spawn()
+    if fresh != 4 || !x86.processes.run(fresh) || x86.Mmio.read64(4063232) != fresh { return 70 }
+    if x86.processes.reap(fresh) != fresh || !page_clear(4063232) || x86.Atomic.load(143616) != 255 { return 70 }
+    86
+}
+@overflow(wrap)
+fn page_clear(base: u64) -> bool needs { x86.Mmio } {
+    loop (offset: u64 = 0) {
+        if offset == 4096 { return true }
+        if x86.Mmio.read64(base + offset) != 0 { return false }
         continue(offset + 8)
     }
 }
