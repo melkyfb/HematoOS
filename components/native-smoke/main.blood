@@ -7,6 +7,7 @@ pub fn main() -> u8 {
     provide { x86.Ports, x86.Mmio } {
         let state = x86.Ports.in8(233).to_u64()
         if state >= 10 && state <= 20 { return service_fixture(state) }
+        if state >= 21 && state <= 30 { return registry_fixture(state) }
         let durable = hemofs.journal.advance(state, 6)
         if !hemofs.journal.may_ack(durable) { return 70 }
         if hemofs.journal.may_reuse_log(durable) { return 76 }
@@ -49,6 +50,43 @@ fn service_fixture(mode: u64) -> u8 needs { x86.Mmio } {
     }
     if mode == 10 && service_id == 1 && operation == 1 && x86.Mmio.read64(address) == 7 { return 82 }
     if mode == 11 && service_id == 2 && operation == 2 {
+        x86.Mmio.write64(address, 42)
+        if x86.Mmio.read64(address) == 42 { return 87 }
+    }
+    70
+}
+
+/// Native supervisor dispatch: a trusted registration must resolve before
+/// independently evaluating the scoped grant and (for writes) approval.
+/// The fixed scratch word is the only effect, never executable code.
+fn registry_fixture(mode: u64) -> u8 needs { x86.Mmio } {
+    let address: u64 = 3932160
+    if !x86.e820.usable(address, 4096) { return 70 }
+    x86.Mmio.write64(address, 7)
+    let one = hemoguard.registry.register(0, 1)
+    let both = hemoguard.registry.register(one, 2)
+    let read = hemoguard.registry.handle(both, 1)
+    let write = hemoguard.registry.handle(both, 2)
+    if read != 5 || write != 6 { return 70 }
+    let disabled = hemoguard.registry.revoke(both, write)
+    let again = hemoguard.registry.register(disabled, 2)
+    let fresh = hemoguard.registry.handle(again, 2)
+    if fresh != 10 || !hemoguard.registry.resolve(again, read, 1, 1) { return 70 }
+    let state = if mode == 23 || mode == 29 { again } else if mode == 24 { disabled } else if mode == 30 { 1 } else { both }
+    let service_id: u64 = if mode == 21 { 1 } else { 2 }
+    let ticket = if mode == 21 || mode == 25 { read } else if mode == 29 { fresh } else { write }
+    let operation = if mode == 26 { 1 } else { service_id }
+    let approved = mode != 21 && mode != 27
+    let actor_provider: u64 = if mode == 28 { 8 } else { 7 }
+    let registered = hemoguard.registry.resolve(state, ticket, service_id, operation)
+    let allowed = registered && hemoguard.routes.allowed(1, 7, service_id, 99, 10, service_id, 4, 80,
+        1, actor_provider, service_id, operation, 99, 10, 4, 50, approved)
+    if !allowed {
+        if mode == 21 || mode == 22 || mode == 29 || x86.Mmio.read64(address) != 7 { return 70 }
+        return 68
+    }
+    if mode == 21 && service_id == 1 && x86.Mmio.read64(address) == 7 { return 82 }
+    if (mode == 22 || mode == 29) && service_id == 2 && operation == 2 {
         x86.Mmio.write64(address, 42)
         if x86.Mmio.read64(address) == 42 { return 87 }
     }

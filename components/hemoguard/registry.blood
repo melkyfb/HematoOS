@@ -1,0 +1,51 @@
+namespace hemoguard.registry
+
+/// Trusted two-slot service registry. Each 32-bit slot has a 31-bit
+/// nonwrapping generation and an active bit. Service identity is its slot
+/// number: 1 = metadata read, 2 = draft creation. No pointers or plugin code.
+/// This is private supervisor state, never a value supplied by a requester.
+fn slot(state: u64, service_id: u64) -> u64 {
+    if service_id == 1 { state & 4294967295 }
+    else if service_id == 2 { state >> 32 }
+    else { 0 }
+}
+
+pub fn valid(state: u64) -> bool {
+    slot(state, 1) != 1 && slot(state, 2) != 1
+}
+
+fn set_slot(state: u64, service_id: u64, value: u64) -> u64 {
+    if service_id == 1 { (state & 18446744069414584320) | value }
+    else { (state & 4294967295) | (value << 32) }
+}
+
+/// Supervisor-only lifecycle: install the fixed service with its next
+/// generation. Zero signals rejection; the caller must retain its old state.
+@overflow(wrap)
+pub fn register(state: u64, service_id: u64) -> u64 {
+    if !valid(state) || hemoguard.routes.required(service_id, service_id) == 0 { return 0 }
+    let previous = slot(state, service_id)
+    let generation = previous >> 1
+    if (previous & 1) != 0 || generation == 2147483647 { return 0 }
+    set_slot(state, service_id, ((generation + 1) << 1) | 1)
+}
+
+/// A handle is generation + slot identity, not authorization by itself.
+pub fn handle(state: u64, service_id: u64) -> u64 {
+    if !valid(state) || hemoguard.routes.required(service_id, service_id) == 0 { return 0 }
+    let word = slot(state, service_id)
+    if (word & 1) == 0 { return 0 }
+    ((word >> 1) << 2) | service_id
+}
+
+pub fn resolve(state: u64, ticket: u64, service_id: u64, operation: u64) -> bool {
+    ticket != 0 && hemoguard.routes.required(service_id, operation) != 0 && handle(state, service_id) == ticket
+}
+
+/// A current exact handle is required to disable a slot. Preserve its
+/// generation, and on reinstall advance it; stale tickets never revive.
+pub fn revoke(state: u64, ticket: u64) -> u64 {
+    let service_id = ticket & 3
+    if !resolve(state, ticket, service_id, service_id) { return 0 }
+    set_slot(state, service_id, slot(state, service_id) & 4294967294)
+}

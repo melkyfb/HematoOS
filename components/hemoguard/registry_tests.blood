@@ -1,0 +1,33 @@
+namespace hemoguard
+
+test "trusted registry resolves exact selectors and rejects revoked or stale tickets" {
+    assert registry.valid(0)
+    assert registry.handle(0, 1) == 0 && registry.register(0, 3) == 0
+    let one = registry.register(0, 1)
+    let both = registry.register(one, 2)
+    let read = registry.handle(both, 1)
+    let write = registry.handle(both, 2)
+    assert read == 5 && write == 6
+    assert registry.register(both, 1) == 0 && registry.register(both, 2) == 0
+    assert registry.resolve(both, read, 1, 1) && registry.resolve(both, write, 2, 2)
+    assert !registry.resolve(both, read, 2, 2) && !registry.resolve(both, write, 2, 1)
+    let disabled = registry.revoke(both, write)
+    assert !registry.resolve(disabled, write, 2, 2)
+    assert registry.resolve(disabled, read, 1, 1) && registry.revoke(disabled, write) == 0
+    let again = registry.register(disabled, 2)
+    let fresh = registry.handle(again, 2)
+    assert fresh == 10 && registry.resolve(again, fresh, 2, 2)
+    assert !registry.resolve(again, write, 2, 2) && registry.revoke(again, write) == 0
+}
+
+test "invalid registry and exhausted generations fail closed" {
+    assert !registry.valid(1) && !registry.valid(4294967296)
+    assert registry.register(1, 2) == 0 && registry.handle(4294967296, 1) == 0
+    assert registry.revoke(1, 5) == 0
+    let terminal: u64 = 4294967295
+    let last = registry.handle(terminal, 1)
+    assert last == 8589934589 && registry.resolve(terminal, last, 1, 1)
+    let retired = registry.revoke(terminal, last)
+    assert retired == 4294967294 && registry.register(retired, 1) == 0
+    assert !registry.resolve(retired, last, 1, 1)
+}

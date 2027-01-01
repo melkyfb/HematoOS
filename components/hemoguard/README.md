@@ -16,3 +16,19 @@ separate tasks. The opt-in protocol fixture is in
 [`components/milo-adapter`](../milo-adapter/README.md).
 
 Run `components/verify` for hosted test evidence.
+
+## Native service registry fixture
+
+The supervisor-owned registry exposes two fixed services with exact typed
+selectors and nonwrapping registration generations. Duplicate installation,
+wrong or stale tickets, disabled slots and exhaustion are denied; reinstalling
+a service issues a distinct ticket. Registration is trusted lifecycle state,
+not an operation exposed to a requester. A valid ticket never confers rights:
+the same independent scoped grant, provider, expiry and approval check must
+pass immediately before dispatch.
+
+Run `components/verify-native` for the native ELF/QEMU proof. It reads or
+writes a fixed private RAM word and tests that rejected dispatch leaves that
+word unchanged. This does not yet implement dynamic service code, concurrent
+registry mutation, persisted fencing, process isolation for service execution,
+or a real Milo connection.
