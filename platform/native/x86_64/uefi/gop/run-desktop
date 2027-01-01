@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run only the verified experimental desktop in a disposable QEMU guest.
+set -euo pipefail
+cd "$(dirname "$0")"
+sha256sum -c SHA256SUMS
+code=/usr/share/OVMF/OVMF_CODE_4M.fd
+vars=/usr/share/OVMF/OVMF_VARS_4M.fd
+if [[ ! -f "$code" || ! -f "$vars" ]]; then
+    code=/usr/share/OVMF/OVMF_CODE.fd
+    vars=/usr/share/OVMF/OVMF_VARS.fd
+fi
+test -f "$code" && test -f "$vars"
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+cp "$vars" "$scratch/vars.fd"
+qemu-system-x86_64 -machine q35 -accel tcg -m 128M -nodefaults \
+    -device VGA -display gtk -no-reboot -nic none -boot order=c \
+    -drive if=pflash,format=raw,readonly=on,file="$code" \
+    -drive if=pflash,format=raw,file="$scratch/vars.fd" \
+    -drive if=virtio,format=raw,readonly=on,file="fat:ro:$PWD/esp" \
+    -chardev file,id=debug,path="$scratch/debug" -device isa-debugcon,chardev=debug,iobase=233,readback=234

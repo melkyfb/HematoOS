@@ -5,7 +5,8 @@ import subprocess
 import sys
 import time
 
-code, variables, esp, debug, scratch = sys.argv[1:]
+code, variables, esp, debug, scratch = sys.argv[1:6]
+demo = sys.argv[6:] == ['--demo']
 log = Path(debug)
 root = Path(scratch)
 args = ["qemu-system-x86_64", "-machine", "q35", "-accel", "tcg", "-m", "128M",
@@ -14,7 +15,8 @@ args = ["qemu-system-x86_64", "-machine", "q35", "-accel", "tcg", "-m", "128M",
         "-drive", f"if=pflash,format=raw,readonly=on,file={code}",
         "-drive", f"if=pflash,format=raw,file={variables}",
         "-drive", f"if=virtio,format=raw,readonly=on,file=fat:ro:{esp}",
-        "-debugcon", f"file:{log}", "-qmp", "stdio"]
+        "-chardev", f"file,id=debug,path={log}", "-device",
+        f"isa-debugcon,chardev=debug,iobase=233,readback={234 if demo else 233}", "-qmp", "stdio"]
 with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as vm:
     def command(name, **arguments):
         vm.stdin.write(json.dumps({"execute": name, "arguments": arguments}) + "\n")
@@ -67,6 +69,21 @@ with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=
         command("qmp_capabilities")
         expect(b"R", 35)
         screenshot("initial", [(8, 12, (160, 40, 70)), (26, 18, (40, 120, 160))])
+        if demo:
+            move(-8, -10); expect(b"RE")
+            button(True); expect(b"REE")
+            move(16, 8); expect(b"REEE")
+            screenshot("demo-drag", [(8, 12, (20, 30, 40)), (26, 18, (160, 40, 70))])
+            button(False); expect(b"REEEE")
+            move(6, -4); expect(b"REEEEE")
+            button(True); expect(b"REEEEEE")
+            button(False); expect(b"REEEEEEE")
+            screenshot("demo-restacked", [(26, 18, (40, 120, 160))])
+            # Continue after the scripted milestones; the demo must not halt.
+            move(20, 20); expect(b"REEEEEEEE")
+            screenshot("demo-continued", [(26, 18, (40, 120, 160)), (50, 30, (255, 255, 255))])
+            print("PASS: interactive loop survives the original scripted milestone sequence")
+            sys.exit(0)
         move(-8, -10); expect(b"RM")
         button(True); expect(b"RMC")
         move(16, 8); expect(b"RMCD")
