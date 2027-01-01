@@ -143,6 +143,69 @@ _start:
     cmpq $0,0x405000
     jne bad
     mov %r13,0x405000
+    # Write a VFS path in the first mapped page and read into the second.
+    movabs $0x0064692f6d6f722f,%rax
+    mov %rax,0x403020
+    mov $10,%eax
+    xor %edi,%edi
+    mov $0x403020,%esi
+    mov $7,%edx
+    syscall
+    cmp $3,%rax
+    jne bad
+    mov $11,%eax
+    mov $3,%edi
+    mov $0x405020,%esi
+    mov $6,%edx
+    syscall
+    cmp $6,%rax
+    jne bad
+    cmpl $0x6f6f6c42,0x405020
+    jne bad
+    cmpw $0x0a64,0x405024
+    jne bad
+    mov $14,%eax
+    syscall
+    test %rax,%rax
+    jne bad
+    mov $11,%eax
+    mov $0x403fff,%esi
+    mov $2,%edx
+    syscall
+    cmp $-14,%rax
+    jne bad
+    mov $11,%eax
+    mov $0x404000,%esi
+    mov $1,%edx
+    syscall
+    cmp $-14,%rax
+    jne bad
+    mov $11,%eax
+    mov $0x405000,%esi
+    mov $-1,%rdx
+    syscall
+    cmp $-14,%rax
+    jne bad
+    mov $19,%eax
+    mov $0x405000,%edi
+    syscall
+    test %rax,%rax
+    jne bad
+    mov $11,%eax
+    mov $3,%edi
+    mov $0x405000,%esi
+    mov $1,%edx
+    syscall
+    cmp $-14,%rax
+    jne bad
+    mov $18,%eax
+    mov $0x405000,%edi
+    syscall
+    cmp $0x405000,%rax
+    jne bad
+    cmpq $0,0x405020
+    jne bad
+    mov %r13,0x405000
     mov %r12,%rdi
     mov $1,%eax
     syscall
