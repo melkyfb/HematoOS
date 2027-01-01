@@ -31,7 +31,13 @@ pub fn init() -> bool needs { x86.Mmio, x86.Ring0 } {
 /// Each extent contains four table pages, a stack and private data.
 @overflow(wrap)
 pub fn pool_init() -> bool needs { x86.Mmio, x86.Atomic } {
-    if !x86.e820.usable(327680, 196608) || !x86.e820.usable(294912, 4096) { return false }
+    if !x86.e820.usable(327680, 196608) || !x86.e820.usable(294912, 4096) || !x86.e820.usable(4063232, 16384) { return false }
+    // Two dedicated anonymous pages per slot outside the six-page extents.
+    loop (i: u64 = 0) {
+        if i == 16384 { break }
+        x86.Mmio.write64(4063232 + i, 0)
+        continue(i + 8)
+    }
     x86.Atomic.store(143616, 255)
     x86.Atomic.store(143624, 0)
     x86.Atomic.store(143632, 0)
@@ -80,6 +86,14 @@ pub fn discard(slot: u64) -> bool needs { x86.Atomic, x86.Mmio } {
                 if p == root + 24576 { break }
                 x86.Mmio.write64(p, 0)
                 continue(p + 8)
+            }
+            // The root is inactive; retire its anonymous backing before
+            // publishing the root or backing slot as free.
+            loop (offset: u64 = 0) {
+                if offset == 4096 { break }
+                x86.Mmio.write64(4063232 + slot * 4096 + offset, 0)
+                x86.Mmio.write64(4071424 + slot * 4096 + offset, 0)
+                continue(offset + 8)
             }
             x86.Atomic.store(143624 + slot * 8, 0)
             x86.Atomic.store(143616, free | bit)
