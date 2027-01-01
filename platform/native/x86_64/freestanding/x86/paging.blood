@@ -36,6 +36,25 @@ pub fn map(address: u64, page: u64) -> bool needs { x86.Mmio, x86.Ring0 } {
     true
 }
 
+/// Zero one mapped page through its supervisor-only virtual address.
+/// These volatile writes also work for physical frames above 4 GiB.
+@overflow(wrap)
+fn clear_page(address: u64) needs { x86.Mmio } {
+    loop (offset: u64 = 0) {
+        if offset == 4096 { break }
+        x86.Mmio.write64(address + offset, 0)
+        continue(offset + 8)
+    }
+}
+
+/// Map a newly owned frame and sanitize its complete contents before use.
+/// Call only on the boot CPU with interrupts disabled, like map/unmap.
+pub fn map_zeroed(address: u64, page: u64) -> bool needs { x86.Mmio, x86.Ring0 } {
+    if !map(address, page) { return false }
+    clear_page(address)
+    true
+}
+
 /// Return ownership to the caller after flushing the local translation.
 pub fn unmap(address: u64) -> u64 needs { x86.Mmio, x86.Ring0 } {
     let pte = slot(address)
@@ -47,4 +66,19 @@ pub fn unmap(address: u64) -> u64 needs { x86.Mmio, x86.Ring0 } {
     x86.Ring0.invlpg(address)
     x86.Mmio.write8(state, 1)
     page
+}
+
+/// Scrub a pinned frame before returning it to the physical allocator.
+/// An invalid or unmapped address does not modify any mapping or frame.
+pub fn release_zeroed(address: u64) -> bool needs { x86.Mmio, x86.Ring0 } {
+    let pte = slot(address)
+    if pte == 0 { return false }
+    let entry = x86.Mmio.read64(pte)
+    if (entry & 3) != 3 { return false }
+    let page = entry & 18446744073709547520
+    let state = x86.physical.state(page)
+    if state == 0 || x86.Mmio.read8(state) != 2 { return false }
+    clear_page(address)
+    if unmap(address) != page { return false }
+    x86.physical.release(page)
 }
