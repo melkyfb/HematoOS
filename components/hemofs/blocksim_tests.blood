@@ -1,0 +1,49 @@
+namespace hemofs
+
+test "all eleven interruption boundaries preserve atomic visibility" {
+    loop (cut: u64 = 0) {
+        let image = blocksim.crash_image(cut, 0)
+        if cut < 6 {
+            assert blocksim.recover(image) == 1
+            assert !blocksim.acknowledged(image)
+        } else {
+            assert blocksim.recover(image) == 2
+            assert blocksim.acknowledged(image)
+        }
+        if cut == 10 { break }
+        continue(cut + 1)
+    }
+}
+
+test "failed data or WAL flush cannot acknowledge new metadata" {
+    let a = blocksim.crash_image(10, 3)
+    let b = blocksim.crash_image(10, 6)
+    assert blocksim.recover(a) == 1
+    assert blocksim.recover(b) == 1
+    assert !blocksim.acknowledged(a)
+    assert !blocksim.acknowledged(b)
+}
+
+test "failed home or checkpoint flush preserves the acknowledged commit" {
+    let a = blocksim.crash_image(10, 8)
+    let b = blocksim.crash_image(10, 10)
+    assert blocksim.recover(a) == 2
+    assert blocksim.recover(b) == 2
+    assert blocksim.acknowledged(a)
+    assert blocksim.acknowledged(b)
+    assert blocksim.read(a, 0) == 1
+    assert blocksim.read(b, 4) == 0
+}
+
+test "corrupt or missing committed blocks are not replayed" {
+    let image = blocksim.crash_image(6, 0)
+    assert blocksim.recover(blocksim.write(image, 1, 0)) == 0
+    assert blocksim.recover(blocksim.write(image, 2, 0)) == 0
+    assert blocksim.recover(blocksim.write(image, 3, 7)) == 0
+    assert blocksim.recover(blocksim.write(image, 4, 2)) == 0
+    assert blocksim.recover(blocksim.write(1, 0, 2)) == 0
+    assert blocksim.read(image, 5) == 255
+    assert blocksim.write(image, 5, 1) == image
+    assert blocksim.write(image, 1, 256) == image
+    assert blocksim.crash_image(11, 0) == 0
+}

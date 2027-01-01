@@ -1,0 +1,68 @@
+namespace hemofs.blocksim
+
+/// Synthetic five-block device. Each block is represented by one version byte:
+/// home metadata, new data, redo, commit, checkpoint. No real disk or format.
+/// The initial image contains home version 1; new records use version 2.
+@overflow(wrap)
+pub fn read(image: u64, block: u64) -> u64 {
+    if block >= 5 { return 255 }
+    (image >> (block * 8)) & 255
+}
+
+/// Return the unchanged image for an out-of-range block or value.
+@overflow(wrap)
+pub fn write(image: u64, block: u64, value: u64) -> u64 {
+    if block >= 5 || value > 255 { return image }
+    let shift = block * 8
+    (image & ((255 << shift) ^ 18446744073709551615)) | (value << shift)
+}
+
+/// Successful flush copies volatile writes to the durable image. Failure
+/// retains the durable image (a conservative lost-write fault fixture).
+pub fn flush(durable: u64, pending: u64, success: bool) -> u64 {
+    if success { pending } else { durable }
+}
+
+/// Interrupt after event cut=0..10, or fail a flush before publication.
+/// Bit 40 records an ACK that was actually emitted by the transaction;
+/// the low five bytes are the image that survives a power cut.
+@overflow(wrap)
+pub fn crash_image(cut: u64, fail_flush: u64) -> u64 {
+    if cut > 10 { return 0 }
+    loop (state: u64 = 0, durable: u64 = 1, pending: u64 = 1, acked: u64 = 0) {
+        if state == cut { return durable | acked }
+        let event = state + 1
+        if hemofs.journal.advance(state, event) == 0 { return 0 }
+        if event == 3 || event == 6 || event == 8 || event == 10 {
+            if event == fail_flush { return durable | acked }
+            let written = flush(durable, pending, true)
+            let ack = if hemofs.journal.may_ack(event) { 1099511627776 } else { acked }
+            continue(event, written, pending, ack)
+        }
+        let next = if event == 2 { write(pending, 1, 2) } else if event == 4 { write(pending, 2, 2) } else if event == 5 { write(pending, 3, 2) } else if event == 7 { write(pending, 0, 2) } else if event == 9 { write(pending, 4, 2) } else { pending }
+        continue(event, durable, next, acked)
+    }
+}
+
+pub fn acknowledged(image: u64) -> bool { (image & 1099511627776) != 0 }
+
+/// Recover the visible metadata version after a synthetic crash.
+/// 0 means corrupt/inconsistent (fail closed); 1 old; 2 committed new.
+/// A committed image requires durable new data and redo. An uncommitted
+/// image cannot expose new home metadata or a checkpoint.
+pub fn recover(image: u64) -> u64 {
+    let home = read(image, 0)
+    let data = read(image, 1)
+    let redo = read(image, 2)
+    let commit = read(image, 3)
+    let checkpoint = read(image, 4)
+    if home != 1 && home != 2 { return 0 }
+    if (data != 0 && data != 2) || (redo != 0 && redo != 2) || (commit != 0 && commit != 2) || (checkpoint != 0 && checkpoint != 2) { return 0 }
+    if commit == 0 {
+        if home != 1 || checkpoint != 0 || acknowledged(image) { return 0 }
+        return 1
+    }
+    if data != 2 || redo != 2 || (checkpoint == 2 && home != 2) { return 0 }
+    if hemofs.journal.recovery_action(0, 1, 2, true, true, true) != 2 { return 0 }
+    2
+}

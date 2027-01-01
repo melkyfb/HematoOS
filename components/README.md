@@ -6,9 +6,9 @@ a disk format, expose a public capability encoding, or execute side effects.
 
 | Package | Initial behavior | Missing integration / evidence |
 | --- | --- | --- |
-| `hemofs` | Ordered metadata WAL state transitions, recovery classification, idempotent redo decision, CRC-32 | Simulated block device, real durability/flush results, B-Tree, metadata serialization, torn-write tests, VirtIO-blk |
-| `hemodesktop` | 32-bit surface bounds, pixel offset and rectangle clipping | Buffer ownership, quotas, signed screen coordinates, input, compositor, GOP/VirtIO-gpu |
-| `hemoguard` | Rights subset, exact scopes, generation/expiry, attenuation and action-bound approval predicates | Trusted capability store, canonical action hash, live revocation/lease transactions, AgentProvider and Milo adapter |
+| `hemofs` | Ordered metadata WAL state transitions, recovery classification, idempotent redo decision, CRC-32 | Five-block version-byte crash fixture; still missing real block device durability, B-Tree, metadata serialization, sector tears and VirtIO-blk |
+| `hemodesktop` | 32-bit surface bounds, pixel offset and rectangle clipping | Signed-origin two-window opaque pixel reference; still missing real backing buffers, quotas, input, scanout and GOP/VirtIO-gpu |
+| `hemoguard` | Rights subset, exact scopes, generation/expiry, attenuation and action-bound approval predicates | Task transition, revision, provider and lease predicates; still missing trusted capability store, canonical action hash, transactional persistence and actual Milo adapter |
 
 The specifications remain authoritative: [HemoFS](../docs/04-memory-filesystem.md),
 [HemoGuard](../docs/05-security.md), [HemoDesktop](../docs/06-shell-connect-desktop.md),
@@ -26,7 +26,11 @@ undefined symbols, and boots a synthetic BIOS disk in QEMU with positive and
 negative runtime inputs from the debug console. This checks the freestanding
 compiler/link path and a narrow runtime slice, not full native test parity.
 
-Next steps: introduce a synthetic flush-aware block device with crash injection,
-a bounded offscreen compositor fixture, and a mock AgentProvider whose proposals
-are passed to a trusted broker. Reviews and relevant ADRs are required before
+The five-block WAL fixture separates volatile and durable state and injects interruption
+at every event and failed flushes. It does not model arbitrary sector writes or a B-Tree.
+The two-window compositor selects a pixel and hit-test target without reading backing
+memory. The task reference model rejects stale provider proposals and prevents retry
+of uncertain actions. These remain isolated test models; no external effect is executed.
+Next steps: implement byte-backed simulated blocks and B-Tree, an actual offscreen
+framebuffer, and a mock provider/broker backed by a transactional task store. Reviews and relevant ADRs are required before
 persisting data, exposing a new ABI, or enforcing a real authorization policy.

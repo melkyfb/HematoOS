@@ -1,0 +1,42 @@
+namespace hemoguard.task
+
+/// Reference states local to this model: 1 created, 2 planning, 3 needs input,
+/// 4 approval pending, 5 ready, 6 running, 7 verifying, 8 succeeded,
+/// 9 unknown outcome, 10 retry waiting, 11 failed, 12 cancelled, 13 cancelling.
+/// A revision is a compare-and-set precondition; 0 means reject/exhaustion.
+@overflow(wrap)
+pub fn next_revision(current: u64, expected: u64) -> u64 {
+    if current == 0 || current != expected || current == 18446744073709551615 { return 0 }
+    current + 1
+}
+
+/// The supervisor, not the provider, binds an immutable task snapshot.
+pub fn proposal_matches(provider: u64, active_provider: u64, task_id: u64, active_task: u64, revision: u64, current_revision: u64) -> bool {
+    provider != 0 && provider == active_provider && task_id != 0 && task_id == active_task &&
+        revision != 0 && revision == current_revision
+}
+
+/// Trusted lease state must match worker and fencing generation, and be live.
+pub fn lease_matches(worker: u64, owner: u64, generation: u64, current_generation: u64, expires: u64, now: u64) -> bool {
+    worker != 0 && worker == owner && hemoguard.authority.live(generation, current_generation, expires, now)
+}
+
+/// Only the trusted supervisor evaluates transitions and persists revisions.
+/// The protected-action route always requires broker authorization to start.
+/// Absence of an effect must be verified before making a retry possible.
+/// Unknown outcomes can only enter reconciliation, never repeat execution.
+pub fn transition_allowed(from_state: u64, to_state: u64, lease_ok: bool, authorized: bool, evidence: bool, effect_absent: bool) -> bool {
+    if from_state == 1 { return to_state == 2 }
+    if from_state == 2 { return to_state == 3 || to_state == 4 || (to_state == 5 && authorized) }
+    if from_state == 3 { return to_state == 2 }
+    if from_state == 4 { return (to_state == 5 && authorized) || to_state == 12 }
+    if from_state == 5 { return (to_state == 6 && lease_ok && authorized) || to_state == 12 }
+    if from_state == 6 {
+        return lease_ok && (to_state == 7 || to_state == 13 || (to_state == 10 && effect_absent) || (to_state == 11 && evidence && effect_absent))
+    }
+    if from_state == 7 { return lease_ok && ((to_state == 8 && evidence) || to_state == 9) }
+    if from_state == 9 { return to_state == 7 && lease_ok }
+    if from_state == 10 { return to_state == 5 && authorized && effect_absent }
+    if from_state == 13 { return lease_ok && ((to_state == 12 && evidence && effect_absent) || to_state == 9) }
+    false
+}
