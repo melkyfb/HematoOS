@@ -62,7 +62,7 @@ bfs_program:
     mov %ax, %ds
     mov %ax, %es
     pushq $0x3b
-    pushq $0x402000
+    pushq $0x408000
     pushq %gs:104
     pushq $0x43
     pushq $0x400000
@@ -340,9 +340,9 @@ process_return:
     jb invalid_return
     cmp $0x401000, %rcx
     jae invalid_return
-    cmpq $0x401000, %gs:72
+    cmpq $0x407000, %gs:72
     jb invalid_return
-    cmpq $0x402000, %gs:72
+    cmpq $0x408000, %gs:72
     ja invalid_return
     mov %gs:104, %r11
     mov %gs:72, %rsp

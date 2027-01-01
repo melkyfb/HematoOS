@@ -27,7 +27,9 @@ pub fn main() -> u8 {
         if mode == 238 { return fault_probe(526, 4206592) }
         if mode == 239 { return fault_probe(526, 2097152) }
         if mode == 240 { return fault_probe(526, 4194304) }
-        if mode == 241 { return fault_probe(526, 4198400) }
+        if mode == 241 { return fault_probe(526, 4222976) }
+        if mode == 248 { return fault_probe(526, 4222968) }
+        if mode == 249 { return fault_probe(526, 4227072) }
         if mode == 242 { return vm_probe() }
         if mode == 243 || mode == 244 { return fault_probe(526, 4206592) }
         if mode == 246 { return fault_probe(526, 4210688) }
@@ -158,7 +160,7 @@ pub fn fault_probe(expected: u64, address: u64) -> u8 needs { x86.Atomic, x86.Ri
     let b = x86.processes.spawn()
     if a != 2 || b != 3 { return 70 }
     let root = x86.Atomic.load(143624)
-    if address == 4198400 && (x86.Mmio.read64(root + 12296) & 9223372036854775815) != 9223372036854775815 { return 79 }
+    if address == 4222976 && (x86.Mmio.read64(root + 12344) & 9223372036854775815) != 9223372036854775815 { return 79 }
     if x86.processes.run(a) || x86.Ring0.read_cr3() != 4096 { return 71 }
     if address != 0 && x86.Ring0.read_cr2() != address { return 80 }
     x86.Mmio.write64(root + 24568, 789)
