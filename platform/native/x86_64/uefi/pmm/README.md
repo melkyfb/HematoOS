@@ -12,4 +12,4 @@ This is a one-page proof on OVMF's existing mapping in a disposable guest.
 It deliberately does not reclaim other memory types, implement a general PMM,
 free pages, establish page tables or support physical machines.
 
-The current test is PMM64, not PMM1. See [lifecycle milestones](LIFECYCLE.md) for the full 64-frame bounded allocator and aligned-run checks.
+The current test is PMM8X, extending PMM64 to a bounded dynamic table of eight extents. See [lifecycle milestones](LIFECYCLE.md) for the full 64-frame bounded allocator and aligned-run checks.
