@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Hosted synthetic provider/supervisor transport; no external worker or effects.
+set -euo pipefail
+cd "$(dirname "$0")"
+unset BLOOD_DB BLOOD_STD_STORE
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p "$scratch/workspace/"{miloadapter,hemoguard,supervisorfixture}
+cp contract.blood "$scratch/workspace/miloadapter/"
+printf '%s\n' 'Package { name: "miloadapter" }' > "$scratch/workspace/miloadapter/package.blood"
+cp ../hemoguard/{package,authority,task,supervisor,proposal}.blood "$scratch/workspace/hemoguard/"
+cp supervisor-fixture/*.blood "$scratch/workspace/supervisorfixture/"
+printf '%s\n' 'Workspace { members: ["miloadapter", "hemoguard", "supervisorfixture"] }' > "$scratch/workspace/workspace.blood"
+(cd "$scratch/workspace/supervisorfixture"; blood build supervisorfixture.main -o "$scratch/verify")
+python3 - "$scratch" fixture-response.json <<'PY'
+import fcntl
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+root = pathlib.Path(sys.argv[1])
+response = pathlib.Path(sys.argv[2]).read_text()
+state = root / "snapshot.json"
+mask = (1 << 64) - 1
+planning = (8 << 8) | 2
+pending = (9 << 8) | 4
+
+def persist(value):
+    tmp = root / "next.json"
+    with tmp.open("xb") as out:
+        out.write(json.dumps([value, value ^ mask]).encode())
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp, state)
+    fd = os.open(root, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+def propose(provider=1, task=2, revision=8, reply=response, corrupted=False, commit=False):
+    # One writer under a private lock; policy is evaluated in a fresh
+    # Blood process before this fixture publishes a fixed candidate.
+    with (root / "lock").open("a+b") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        record, seal = json.loads(state.read_text())
+        envelope = json.dumps([record, 0 if corrupted else seal, provider, task, revision, reply])
+        proc = subprocess.run([str(root / "verify")], input=envelope.encode(), capture_output=True, timeout=10)
+        if not commit:
+            assert proc.returncode != 0 and not proc.stdout
+            assert json.loads(state.read_text()) == [record, seal]
+        else:
+            assert proc.returncode == 0 and proc.stdout == b"APPROVAL-PENDING", proc.stderr
+            assert [record, seal] == [planning, planning ^ mask]
+            persist(pending)
+
+persist(planning)
+propose(provider=9)
+propose(task=9)
+propose(revision=7)
+propose(reply="[]")
+propose(corrupted=True)
+propose(commit=True)
+# A new process reads the durable PENDING snapshot and rejects duplicate input.
+assert json.loads(state.read_text()) == [pending, pending ^ mask]
+propose()
+print("PASS: synthetic Milo reply produces durable pending approval only; stale and replayed proposals rejected")
+PY

@@ -1,0 +1,24 @@
+namespace hemoguard
+
+test "verified provider proposal only produces pending approval" {
+    let record = supervisor.snapshot(2, 8)
+    let check = supervisor.seal(record)
+    let next = proposal.pending(record, check, 1, 1, 2, 2, 8, true)
+    assert next == supervisor.snapshot(4, 9)
+    assert proposal.pending(record, check, 1, 1, 2, 2, 8, false) == 0
+    assert proposal.pending(record, check, 1, 1, 2, 2, 7, true) == 0
+    assert proposal.pending(record, check, 2, 1, 2, 2, 8, true) == 0
+    assert proposal.pending(record, check, 1, 1, 3, 2, 8, true) == 0
+    assert proposal.pending(record, 0, 1, 1, 2, 2, 8, true) == 0
+    assert supervisor.transition(next, 9, 5, true, false, false, false) == 0
+}
+
+test "pending approval candidate cannot be reused after durable state changes" {
+    let record = supervisor.snapshot(2, 8)
+    let next = supervisor.snapshot(4, 9)
+    assert proposal.commit_pending(record, record, next)
+    assert !proposal.commit_pending(next, record, next)
+    assert !proposal.commit_pending(record, record, supervisor.snapshot(5, 9))
+    assert !proposal.commit_pending(record, record, supervisor.snapshot(4, 10))
+    assert proposal.pending(next, supervisor.seal(next), 1, 1, 2, 2, 8, true) == 0
+}
