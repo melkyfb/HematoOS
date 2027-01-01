@@ -13,3 +13,5 @@ two matching GPUs. This is a read-only transport discovery proof,
 not a graphics driver that can display pixels. Feature negotiation,
 actual BAR sizing/mapping, DMA ownership, control virtqueue,
 GET_DISPLAY_INFO, resource creation and scanout remain follow-ups.
+
+The gate also walks 32/64-bit BAR slot boundaries, rejects a capability naming a high BAR dword, and requires disjoint required regions within a BAR. Common and notify offsets must meet the fixture's access alignment. Actual aperture sizes are still not measured; no MMIO or DMA is enabled.
