@@ -9,3 +9,7 @@ This is not a graphical desktop session: the geometry is synthetic, there is no 
 ## Ordered input queue
 
 The later RMCUKJ smoke enables keyboard after exclusive controller setup and multiplexes auxiliary and keyboard bytes without dropping valid bytes from the other source. A portable three-entry FIFO validates event shape, rejects overflow and preserves motion, press, release and keyboard edges. The guest drains the three mouse events in order, then routes an actual QMP-injected scan-set-1 A make/break pair to the focused synthetic window. Keyboard decoding is deliberately limited to that fixture key, interrupts remain disabled, and this is still not an integrated graphical desktop.
+
+## Window manager input fixture
+
+A separate QMP run with debug-port readback 234 exercises the Blood two-window state machine on a fixed 64x48 logical desktop. Press a title, raise the hit window, capture the pointer and drag across overlap; release drops capture, and a later press raises the other window. The exact marker is RMCDUPBJ. Hosted tests cover clipping, invalid state, body/background presses and focus preservation. The original FIFO/keyboard run is retained. This validates geometry and dispatch, not screen rendering, separate application-owned surfaces, or physical device support.

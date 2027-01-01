@@ -1,0 +1,88 @@
+namespace hemodesktop.window
+
+/// Private scalar scene: two 24x16 windows on a 64x48 logical desktop.
+/// Fields are bounded; no pointers, buffers or application authority.
+pub fn left(state: u64, id: u64) -> u64 {
+    if id == 1 { state & 63 } else if id == 2 { (state >> 12) & 63 } else { 64 }
+}
+pub fn top(state: u64, id: u64) -> u64 {
+    if id == 1 { (state >> 6) & 63 } else if id == 2 { (state >> 18) & 63 } else { 48 }
+}
+pub fn front(state: u64) -> u64 { (state >> 24) & 3 }
+pub fn focus(state: u64) -> u64 { (state >> 26) & 3 }
+pub fn capture(state: u64) -> u64 { (state >> 28) & 3 }
+pub fn held(state: u64) -> bool { (state & 1073741824) != 0 }
+fn grab_x(state: u64) -> u64 { (state >> 31) & 31 }
+fn grab_y(state: u64) -> u64 { (state >> 36) & 7 }
+
+pub fn valid(state: u64) -> bool {
+    if state >> 39 != 0 || front(state) == 0 || front(state) > 2 || focus(state) > 2 || capture(state) > 2 { return false }
+    if left(state, 1) > 40 || left(state, 2) > 40 || top(state, 1) > 32 || top(state, 2) > 32 { return false }
+    if focus(state) != 0 && focus(state) != front(state) { return false }
+    if capture(state) == 0 { return grab_x(state) == 0 && grab_y(state) == 0 }
+    held(state) && capture(state) == focus(state) && grab_x(state) < 24 && grab_y(state) < 4
+}
+
+@overflow(wrap)
+fn pack(ax: u64, ay: u64, bx: u64, by: u64, raised: u64, focused: u64, captured: u64, down: bool, gx: u64, gy: u64) -> u64 {
+    ax | (ay << 6) | (bx << 12) | (by << 18) | (raised << 24) | (focused << 26) | (captured << 28) |
+        (if down { 1073741824 } else { 0 }) | (gx << 31) | (gy << 36)
+}
+
+pub fn initial() -> u64 { pack(4, 4, 24, 8, 2, 2, 0, false, 0, 0) }
+
+@overflow(wrap)
+fn contains(state: u64, id: u64, x: u64, y: u64) -> bool {
+    let l = left(state, id)
+    let t = top(state, id)
+    x >= l && x < l + 24 && y >= t && y < t + 16
+}
+
+pub fn hit(state: u64, x: u64, y: u64) -> u64 {
+    if !valid(state) || x >= 64 || y >= 48 { return 0 }
+    let first = front(state)
+    if contains(state, first, x, y) { return first }
+    let second = if first == 1 { 2 } else { 1 }
+    if contains(state, second, x, y) { second } else { 0 }
+}
+
+@overflow(wrap)
+fn position(pointer: u64, grab: u64, limit: u64) -> u64 {
+    if pointer < grab { return 0 }
+    let value = pointer - grab
+    if value > limit { limit } else { value }
+}
+
+/// Press raises and focuses the top hit. Title-bar press captures the drag
+/// until release, even outside the original rectangle. Body press cannot drag.
+/// Return zero for malformed state or coordinate; the caller retains old state.
+@overflow(wrap)
+pub fn update(state: u64, x: u64, y: u64, down: bool) -> u64 {
+    if !valid(state) || x >= 64 || y >= 48 { return 0 }
+    let ax = left(state, 1)
+    let ay = top(state, 1)
+    let bx = left(state, 2)
+    let by = top(state, 2)
+    let raised = front(state)
+    let focused = focus(state)
+    let captured = capture(state)
+    if !down {
+        if !held(state) { return state }
+        return pack(ax, ay, bx, by, raised, focused, 0, false, 0, 0)
+    }
+    if !held(state) {
+        let target = hit(state, x, y)
+        if target == 0 { return pack(ax, ay, bx, by, raised, 0, 0, true, 0, 0) }
+        if y - top(state, target) < 4 {
+            return pack(ax, ay, bx, by, target, target, target, true, x - left(state, target), y - top(state, target))
+        }
+        return pack(ax, ay, bx, by, target, target, 0, true, 0, 0)
+    }
+    if captured == 0 { return state }
+    let gx = grab_x(state)
+    let gy = grab_y(state)
+    let nx = position(x, gx, 40)
+    let ny = position(y, gy, 32)
+    if captured == 1 { return pack(nx, ny, bx, by, raised, focused, captured, true, gx, gy) }
+    pack(ax, ay, nx, ny, raised, focused, captured, true, gx, gy)
+}
