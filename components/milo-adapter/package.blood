@@ -1,0 +1,4 @@
+Package {
+    name: "miloadapter"
+    entry: "miloadapter.main"
+}

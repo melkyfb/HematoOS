@@ -1,0 +1,29 @@
+[
+  [
+    "searchKnowledge",
+    {
+      "query": "hematoos-synthetic",
+      "scopes": [
+        "a0000000-0000-4000-8000-000000000001"
+      ],
+      "limit": 1
+    }
+  ],
+  [
+    "searchKnowledge",
+    {
+      "query": "hematoos-synthetic",
+      "scopes": [
+        "a0000000-0000-4000-8000-000000000001",
+        "b0000000-0000-4000-8000-000000000001"
+      ],
+      "limit": 1
+    }
+  ],
+  [
+    "getJob",
+    {
+      "id": "invalid-synthetic-id"
+    }
+  ]
+]
