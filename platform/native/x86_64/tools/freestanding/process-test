@@ -58,3 +58,105 @@ ASM
     disk --user "$tmp/fault-$mode.elf" "$tmp/process.elf" "$tmp/fault-$mode.img"
     boot "$mode" K "fault-$mode"
 done
+
+# The fixed anonymous page is allocated only through the new scoped ABI.
+cat > "$tmp/anonymous.S" <<'ASM'
+.section .text.entry,"ax"
+.global _start
+_start:
+    xor %eax,%eax
+    syscall
+    mov %rax,%r12
+    mov $18,%eax
+    xor %edi,%edi
+    syscall
+    cmp $-22,%rax
+    jne bad
+    mov $19,%eax
+    mov $0x403000,%edi
+    syscall
+    cmp $-2,%rax
+    jne bad
+    mov $18,%eax
+    mov $0x403000,%edi
+    syscall
+    cmp $0x403000,%rax
+    jne bad
+    cmpq $0,0x403000
+    jne bad
+    cmpq $0,0x403ff8
+    jne bad
+    mov %r12,0x403000
+    movq $123,0x403ff8
+    mov $18,%eax
+    mov $0x403000,%edi
+    syscall
+    cmp $-17,%rax
+    jne bad
+    mov $19,%eax
+    mov $0x403000,%edi
+    syscall
+    test %rax,%rax
+    jne bad
+    mov $18,%eax
+    mov $0x403000,%edi
+    syscall
+    cmp $0x403000,%rax
+    jne bad
+    cmpq $0,0x403000
+    jne bad
+    cmpq $0,0x403ff8
+    jne bad
+    mov %r12,0x403000
+    mov %r12,%rdi
+    mov $1,%eax
+    syscall
+bad:
+    mov $250,%edi
+    mov $1,%eax
+    syscall
+    ud2
+.section .note.GNU-stack,"",@progbits
+ASM
+as --64 -o "$tmp/anonymous.o" "$tmp/anonymous.S"
+ld -T "$here/program.ld" -o "$tmp/anonymous.elf" "$tmp/anonymous.o"
+disk --user "$tmp/anonymous.elf" "$tmp/process.elf" "$tmp/anonymous.img"
+boot 242 V anonymous
+for mode in 243 244; do
+    if [[ "$mode" == 243 ]]; then
+        fault='mov $19,%eax; mov $0x403000,%edi; syscall; test %rax,%rax; jne bad; mov 0x403000,%rax'
+    else
+        fault='movb $0xc3,0x403000; mov $0x403000,%rax; call *%rax'
+    fi
+    cat > "$tmp/anon-fault-$mode.S" <<ASM
+.section .text.entry,"ax"
+.global _start
+_start:
+    xor %eax,%eax
+    syscall
+    mov %rax,%r12
+    test \$1,%al
+    jnz healthy
+    mov \$18,%eax
+    mov \$0x403000,%edi
+    syscall
+    cmp \$0x403000,%rax
+    jne bad
+    $fault
+bad:
+    mov \$250,%edi
+    mov \$1,%eax
+    syscall
+    ud2
+healthy:
+    mov %r12,%rdi
+    mov \$1,%eax
+    syscall
+    ud2
+.section .note.GNU-stack,"",@progbits
+ASM
+    as --64 -o "$tmp/anon-fault-$mode.o" "$tmp/anon-fault-$mode.S"
+    ld -T "$here/program.ld" -o "$tmp/anon-fault-$mode.elf" "$tmp/anon-fault-$mode.o"
+    disk --user "$tmp/anon-fault-$mode.elf" "$tmp/process.elf" "$tmp/anon-fault-$mode.img"
+    boot "$mode" K "anon-fault-$mode"
+done
