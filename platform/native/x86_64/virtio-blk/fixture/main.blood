@@ -1,0 +1,12 @@
+namespace virtiosmoke
+
+pub fn main() -> u8 {
+    provide { x86.Ports, x86.Cpu, x86.Mmio } {
+        let b = block.read_fixture()
+        if b == 0 { return 78 }
+        let result = hemofs.indexblock.recover(x86.Mmio.read64(b), x86.Mmio.read64(b + 8),
+            x86.Mmio.read64(b + 16), x86.Mmio.read64(b + 24), x86.Mmio.read64(b + 32),
+            x86.Mmio.read64(b + 40), x86.Mmio.read64(b + 48), x86.Mmio.read64(b + 56))
+        if result == 2 { 86 } else { 67 }
+    }
+}
