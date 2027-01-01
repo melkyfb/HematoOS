@@ -32,3 +32,13 @@ writes a fixed private RAM word and tests that rejected dispatch leaves that
 word unchanged. This does not yet implement dynamic service code, concurrent
 registry mutation, persisted fencing, process isolation for service execution,
 or a real Milo connection.
+
+## Supervised ready queue
+
+A serialized two-entry queue binds task identity and READY revision. Dispatch
+requires the exact head, sealed snapshot, current service ticket, scoped route
+and live worker lease. Cancellation and consumption remove only exact entries.
+The native smoke executes a read route and a separately approved write route
+against different fixed private words, rejects stale state, revocation, wrong
+scope, approval/lease failure and replay. This is not a persisted job queue,
+concurrent scheduler or address-space isolation of plugin code.

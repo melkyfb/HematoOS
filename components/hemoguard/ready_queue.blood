@@ -1,0 +1,59 @@
+namespace hemoguard.ready_queue
+
+/// Private serialized two-entry FIFO. Each entry binds a 16-bit task ID
+/// and an exact 16-bit READY revision. Zero is absence; never wrap IDs or
+/// revisions into this representation. A ticket is not authorization.
+pub fn ticket(task_id: u64, record: u64) -> u64 {
+    let rev = hemoguard.supervisor.revision(record)
+    if task_id == 0 || task_id > 65535 || rev == 0 || rev > 65535 ||
+        !hemoguard.supervisor.valid(record) || hemoguard.supervisor.state(record) != 5 { return 0 }
+    (rev << 16) | task_id
+}
+
+fn entry_valid(value: u64) -> bool { value != 0 && (value & 65535) != 0 && (value >> 16) != 0 && value <= 4294967295 }
+pub fn head(state: u64) -> u64 { state & 4294967295 }
+pub fn tail(state: u64) -> u64 { state >> 32 }
+
+pub fn valid(state: u64) -> bool {
+    let first = head(state)
+    let second = tail(state)
+    if first == 0 { return second == 0 }
+    if !entry_valid(first) { return false }
+    second == 0 || (entry_valid(second) && (first & 65535) != (second & 65535))
+}
+
+/// Refusal preserves state; the trusted supervisor compares before publish.
+pub fn enqueue(state: u64, task_id: u64, record: u64) -> u64 {
+    let value = ticket(task_id, record)
+    if !valid(state) || value == 0 || tail(state) != 0 || (head(state) & 65535) == task_id { return state }
+    if state == 0 { value } else { state | (value << 32) }
+}
+
+/// Remove only the exact head after publishing RUNNING at its next revision.
+/// The caller serializes queue/record updates before executing any effect.
+pub fn consume(state: u64, value: u64) -> u64 {
+    if !valid(state) || value == 0 || head(state) != value { return state }
+    tail(state)
+}
+
+/// A supervisor may retire an exact queued revision after cancelling it.
+pub fn cancel(state: u64, value: u64) -> u64 {
+    if !valid(state) || value == 0 { return state }
+    if head(state) == value { return tail(state) }
+    if tail(state) == value { return head(state) }
+    state
+}
+
+/// The current registry, exact queue head, sealed task and separately
+/// checked route and lease must all hold immediately before dispatch.
+/// route_ok is a trusted broker result, never a requester-provided flag.
+pub fn begin(state: u64, task_id: u64, record: u64, check: u64,
+    registry_state: u64, service_ticket: u64, service_id: u64, operation: u64, route_ok: bool,
+    worker: u64, owner: u64, generation: u64, current_generation: u64, expires: u64, now: u64) -> u64 {
+    let value = ticket(task_id, record)
+    if !valid(state) || value == 0 || head(state) != value ||
+        !hemoguard.supervisor.sealed(record, check) || !route_ok ||
+        !hemoguard.registry.resolve(registry_state, service_ticket, service_id, operation) { return 0 }
+    let lease_ok = hemoguard.task.lease_matches(worker, owner, generation, current_generation, expires, now)
+    hemoguard.supervisor.transition(record, hemoguard.supervisor.revision(record), 6, lease_ok, route_ok, false, false)
+}

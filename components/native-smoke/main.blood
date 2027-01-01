@@ -8,6 +8,7 @@ pub fn main() -> u8 {
         let state = x86.Ports.in8(233).to_u64()
         if state >= 10 && state <= 20 { return service_fixture(state) }
         if state >= 21 && state <= 30 { return registry_fixture(state) }
+        if state >= 31 && state <= 39 { return queue_fixture(state) }
         let durable = hemofs.journal.advance(state, 6)
         if !hemofs.journal.may_ack(durable) { return 70 }
         if hemofs.journal.may_reuse_log(durable) { return 76 }
@@ -91,4 +92,57 @@ fn registry_fixture(mode: u64) -> u8 needs { x86.Mmio } {
         if x86.Mmio.read64(address) == 42 { return 87 }
     }
     70
+}
+
+@overflow(wrap)
+fn queue_fixture(mode: u64) -> u8 needs { x86.Mmio } {
+    let address: u64 = 3932160
+    if !x86.e820.usable(address, 4096) { return 70 }
+    x86.Mmio.write64(address, 7)
+    x86.Mmio.write64(address + 8, 11)
+    let ready = hemoguard.supervisor.snapshot(5, 4)
+    let check = hemoguard.supervisor.seal(ready)
+    let a = hemoguard.ready_queue.ticket(101, ready)
+    let b = hemoguard.ready_queue.ticket(102, ready)
+    let one = hemoguard.ready_queue.enqueue(0, 101, ready)
+    let both = hemoguard.ready_queue.enqueue(one, 102, ready)
+    let registered = hemoguard.registry.register(hemoguard.registry.register(0, 1), 2)
+    let reader = hemoguard.registry.handle(registered, 1)
+    let writer = hemoguard.registry.handle(registered, 2)
+    if hemoguard.ready_queue.head(both) != a || hemoguard.ready_queue.tail(both) != b { return 70 }
+    let read_route = hemoguard.routes.allowed(1, 7, 1, 99, 10, 1, 4, 80, 1, 7, 1, 1, 99, 10, 4, 50, false)
+    if hemoguard.ready_queue.begin(both, 102, ready, check, registered, writer, 2, 2, true, 7, 7, 1, 1, 80, 50) != 0 { return 70 }
+    let running = hemoguard.ready_queue.begin(both, 101, ready, check, registered, reader, 1, 1, read_route, 7, 7, 1, 1, 80, 50)
+    if running != hemoguard.supervisor.snapshot(6, 5) || x86.Mmio.read64(address) != 7 { return 70 }
+    let pending = hemoguard.ready_queue.consume(both, a)
+    let verifying = hemoguard.supervisor.transition(running, 5, 7, true, true, false, false)
+    if pending != b || hemoguard.supervisor.transition(verifying, 6, 8, true, true, true, false) != hemoguard.supervisor.snapshot(8, 7) { return 70 }
+    if mode == 36 {
+        let cancelled = hemoguard.supervisor.transition(ready, 4, 12, false, false, false, false)
+        if cancelled != hemoguard.supervisor.snapshot(12, 5) || hemoguard.ready_queue.cancel(pending, b) != 0 ||
+            hemoguard.ready_queue.begin(0, 102, ready, check, registered, writer, 2, 2, true, 7, 7, 1, 1, 80, 50) != 0 { return 70 }
+        if x86.Mmio.read64(address + 8) == 11 { return 68 }
+        return 70
+    }
+    let state = if mode == 33 { hemoguard.registry.revoke(registered, writer) } else { registered }
+    let approval_ok = hemoguard.authority.approval_matches(1, 102, 4, 1, 102, if mode == 35 { 3 } else { 4 }, 80, 50, false)
+    let resource: u64 = if mode == 34 { 98 } else { 100 }
+    let operation: u64 = if mode == 39 { 1 } else { 2 }
+    let allowed = hemoguard.routes.allowed(1, 7, 2, 100, 10, 2, 4, 80, 1, 7, 2, operation, resource, 10, 4, 50, approval_ok)
+    let task_record = if mode == 38 { hemoguard.supervisor.snapshot(5, 5) } else { ready }
+    let started = hemoguard.ready_queue.begin(pending, 102, task_record, hemoguard.supervisor.seal(task_record), state, writer, 2, operation, allowed, 7, 7, 1, if mode == 32 { 2 } else { 1 }, 80, 50)
+    if started == 0 {
+        if mode == 31 || mode == 37 || x86.Mmio.read64(address + 8) != 11 { return 70 }
+        return 68
+    }
+    if started != hemoguard.supervisor.snapshot(6, 5) || (mode != 31 && mode != 37) { return 70 }
+    let done = hemoguard.ready_queue.consume(pending, b)
+    if done != 0 { return 70 }
+    // Only the fixed write-service word changes, after serialized dispatch.
+    x86.Mmio.write64(address + 8, 42)
+    if x86.Mmio.read64(address) != 7 || x86.Mmio.read64(address + 8) != 42 { return 70 }
+    let verify_write = hemoguard.supervisor.transition(started, 5, 7, true, true, false, false)
+    if hemoguard.supervisor.transition(verify_write, 6, 8, true, true, true, false) != hemoguard.supervisor.snapshot(8, 7) ||
+        hemoguard.ready_queue.begin(done, 102, ready, check, registered, writer, 2, 2, allowed, 7, 7, 1, 1, 80, 50) != 0 { return 70 }
+    87
 }
