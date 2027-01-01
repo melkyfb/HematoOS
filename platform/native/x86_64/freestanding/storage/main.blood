@@ -2,9 +2,18 @@ namespace storage
 
 pub fn main() -> u8 {
     provide { x86.Ports, x86.Cpu, x86.Mmio } {
-        if !x86.ata.read(0, 163840) { return 78 }
+        let sectors = x86.ata.capacity()
+        if sectors == 0 { return 78 }
+        if sectors != 2048 { return 53 }
+        if !x86.ata.read(0, 163840) { return 49 }
         if x86.Mmio.read32(163840) != 1096040770 { return 49 }
         if x86.ata.write(268435456, 163840) || x86.ata.read(0, 163841) { return 50 }
+        // An invalid LBA must never issue a data command or alter the buffer.
+        x86.Mmio.write16(164352, 22136)
+        if x86.ata.read(2048, 164352) || x86.ata.write(2048, 163840) { return 54 }
+        if x86.Mmio.read16(164352) != 22136 { return 55 }
+        if !x86.ata.read(2047, 164352) || x86.Mmio.read16(164352) != 43981 { return 56 }
+        if x86.ata.capacity() != sectors { return 57 }
         x86.Mmio.write16(164350, 4660)
         if !x86.ata.write(1, 163840) || !x86.ata.read(1, 164352) { return 51 }
         if x86.Mmio.read16(164862) != 4660 { return 52 }
