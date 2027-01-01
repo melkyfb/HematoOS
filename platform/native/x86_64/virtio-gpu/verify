@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Private QEMU probe of modern VirtIO GPU PCI config space.
+set -euo pipefail
+export LC_ALL=C
+cd "$(dirname "$0")"
+: "${BLOOD_SOURCE:?set BLOOD_SOURCE to the pinned Blood checkout}"
+source_dir=$(cd "$BLOOD_SOURCE" && pwd)
+pin=$(cat ../blood.rev)
+[[ "$pin" =~ ^[0-9a-f]{40}$ && $(git -C "$source_dir" rev-parse HEAD) == "$pin" ]]
+[[ -z $(git -C "$source_dir" status --porcelain --untracked-files=normal) ]]
+unset BLOOD_TOOLCHAIN BLOOD_DB BLOOD_STD_STORE BLOOD_FS_USER BLOOD_FS_LD_SCRIPT
+export BLOOD_JOBS=${BLOOD_JOBS:-2}
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export BLOOD_FS_COMPILER="$tmp/blood-fs"
+(cd "$source_dir"; blood build --dev blood.drive.main -o "$BLOOD_FS_COMPILER")
+export BLOOD_STD_STORE=0 PATH="$(cd ../tools/freestanding && pwd):$PATH"
+mkdir -p "$tmp/workspace"
+cp -R ../freestanding/{std,core,x86} "$tmp/workspace/"
+cp -R fixture "$tmp/workspace/gpuprobe"
+printf '%s\n' 'Workspace { members: ["std", "core", "x86", "gpuprobe"] }' > "$tmp/workspace/workspace.blood"
+(cd "$tmp/workspace/gpuprobe"; "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/gpu.elf")
+test -z "$(nm -u "$tmp/gpu.elf")"
+disk "$tmp/gpu.elf" "$tmp/boot.img"
+boot() {
+    local marker=$1 status=0
+    shift
+    : > "$tmp/debug"
+    timeout 6s qemu-system-x86_64 -machine pc -accel tcg -m 64M -nodefaults \
+        -display none -no-reboot -nic none -boot c \
+        -drive file="$tmp/boot.img",format=raw,if=ide,index=0 \
+        -chardev file,id=log,path="$tmp/debug" \
+        -device isa-debugcon,chardev=log,iobase=233 "$@" || status=$?
+    [[ $status == 124 ]]
+    printf %s "$marker" | cmp - "$tmp/debug"
+    echo "PASS: GPU capability probe emitted $marker"
+}
+boot N
+boot G -device virtio-gpu-pci,addr=04.0
+boot G -device virtio-gpu-pci,addr=06.0
+boot N -device virtio-gpu-pci,addr=04.0 -device virtio-gpu-pci,addr=06.0
