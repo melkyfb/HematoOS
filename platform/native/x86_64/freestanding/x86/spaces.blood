@@ -24,7 +24,7 @@ pub fn init() -> bool needs { x86.Mmio, x86.Ring0 } {
     }
     build(262144, 299008)
     build(278528, 303104)
-    true
+    verify_fixed(0) && verify_fixed(1)
 }
 
 /// Bootstrap-owned pool: eight 24 KiB extents in the identity map.
@@ -57,6 +57,9 @@ pub fn acquire(slot: u64) -> bool needs { x86.Mmio, x86.Atomic } {
     }
     build(root, root + 16384)
     x86.loader.data(root, root + 20480)
+    let data = if x86.Mmio.read16(102456) == 2 { root + 20480 } else { 0 }
+    // Fail closed: an unexpected mapping pins this extent and is never dispatched.
+    if !pristine(root, root + 16384, data) { return false }
     x86.Atomic.store(143624 + slot * 8, root)
     true
 }
@@ -84,4 +87,32 @@ pub fn discard(slot: u64) -> bool needs { x86.Atomic, x86.Mmio } {
         }
         continue(base + 24576, bit << 1)
     }
+}
+
+/// Verify the newly constructed four-level table, before CR3 can use it.
+/// Exact entries reject user aliases, extra mappings, reserved bits, W+X,
+/// unexpected parent addresses and executable writable stack/data pages.
+/// Hardware A/D bits are not yet set; this is not an active-root walker.
+@overflow(wrap)
+fn pristine(root: u64, stack: u64, data: u64) -> bool needs { x86.Mmio } {
+    loop (i: u64 = 0) {
+        if i == 512 { return true }
+        let top = if i == 0 { (root + 4096) | 7 } else { 0 }
+        let pdpt = if i == 0 { (root + 8192) | 7 } else { 0 }
+        let pd = if i == 0 { 131 } else if i == 1 { 2097283 } else if i == 2 { (root + 12288) | 7 } else { 0 }
+        let pt = if i == 0 { 294917 } else if i == 1 { stack | 9223372036854775815 } else if i == 2 && data != 0 { data | 9223372036854775815 } else { 0 }
+        let offset = i * 8
+        if x86.Mmio.read64(root + offset) != top ||
+            x86.Mmio.read64(root + 4096 + offset) != pdpt ||
+            x86.Mmio.read64(root + 8192 + offset) != pd ||
+            x86.Mmio.read64(root + 12288 + offset) != pt { return false }
+        continue(i + 1)
+    }
+}
+
+/// Only fixed diagnostic roots, before their first activation.
+pub fn verify_fixed(slot: u64) -> bool needs { x86.Mmio } {
+    if slot == 0 { return pristine(262144, 299008, 0) }
+    if slot == 1 { return pristine(278528, 303104, 0) }
+    false
 }
