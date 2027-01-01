@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Build the pinned compiler, then boot an isolated smoke ELF with the real models.
+set -euo pipefail
+cd "$(dirname "$0")"
+: "${BLOOD_SOURCE:?set BLOOD_SOURCE to a clean checkout of melkyfb/blood}"
+source_dir=$(cd "$BLOOD_SOURCE" && pwd)
+native=$(cd .. && pwd)
+pin=$(cat "$native/blood.rev")
+[[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+[[ $(git -C "$source_dir" rev-parse HEAD) == "$pin" ]]
+[[ -z $(git -C "$source_dir" status --porcelain --untracked-files=normal) ]]
+unset BLOOD_TOOLCHAIN BLOOD_DB BLOOD_STD_STORE BLOOD_FS_USER BLOOD_FS_LD_SCRIPT
+export BLOOD_JOBS=${BLOOD_JOBS:-2}
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+export BLOOD_FS_COMPILER="$scratch/blood-fs"
+(cd "$source_dir"; blood build --dev blood.drive.main -o "$BLOOD_FS_COMPILER")
+export BLOOD_STD_STORE=0 PATH="$native/tools/freestanding:$PATH"
+mkdir -p "$scratch/workspace/hemofs"
+cp -R "$native/freestanding/"{std,core,x86} "$scratch/workspace/"
+cp "$native/../../../components/hemofs/"{package,btree,journal,indexblock}.blood "$scratch/workspace/hemofs/"
+cp -R fixture "$scratch/workspace/walfixture"
+printf '%s\n' 'Workspace { members: ["std", "core", "x86", "hemofs", "walfixture"] }' > "$scratch/workspace/workspace.blood"
+(cd "$scratch/workspace/walfixture"; "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$scratch/wal.elf")
+test -z "$(nm -u "$scratch/wal.elf")"
+disk "$scratch/wal.elf" "$scratch/boot.img"
+python3 - "$scratch" <<'PY'
+import pathlib, struct, sys, zlib
+p = pathlib.Path(sys.argv[1])
+def sector(*words):
+    return struct.pack("<"+"Q"*len(words), *words).ljust(512, b"\0")
+old = 1971210
+crc = zlib.crc32(struct.pack("<4Q",1,7,1,old))
+with (p/"wal.img").open("xb") as f:
+    f.write(sector(7,1,old,crc))
+    f.truncate(2**20)
+PY
+boot() {
+    local mode=$1 marker=$2 image=$3 status=0
+    : > "$scratch/debug"
+    timeout 8s qemu-system-x86_64 -machine pc -accel tcg -m 64M -nodefaults \
+        -display none -no-reboot -nic none -boot c \
+        -drive file="$scratch/boot.img",format=raw,if=ide,index=0 \
+        -drive file="$image",format=raw,if=ide,index=1,cache=writeback \
+        -chardev file,id=log,path="$scratch/debug" \
+        -device isa-debugcon,chardev=log,iobase=233,readback="$mode" || status=$?
+    if [[ $status != 124 ]] || ! printf %s "$marker" | cmp - "$scratch/debug"; then
+        echo "WAL fixture failed: mode $mode status $status expected $marker" >&2
+        od -An -tx1 "$scratch/debug" >&2
+        return 1
+    fi
+    echo "PASS: WAL boot mode $mode marker $marker"
+}
+boot 3 O "$scratch/wal.img"
+boot 1 D "$scratch/wal.img"
+boot 3 O "$scratch/wal.img"
+boot 2 C "$scratch/wal.img"
+boot 3 N "$scratch/wal.img"
+# A fresh boot cannot overwrite or recommit an existing transaction.
+sha256sum "$scratch/wal.img" > "$scratch/committed.sha"
+boot 1 F "$scratch/wal.img"
+boot 2 F "$scratch/wal.img"
+sha256sum -c "$scratch/committed.sha"
+python3 - "$scratch" <<'PY'
+import pathlib, struct, sys, zlib
+p = pathlib.Path(sys.argv[1])
+data = (p/"wal.img").read_bytes()
+def sector(*words):
+    return struct.pack("<"+"Q"*len(words), *words).ljust(512, b"\0")
+def crc(*words):
+    return zlib.crc32(struct.pack("<"+"Q"*len(words), *words))
+check = crc(1,7,2,504631050)
+tag = crc(2,7,2,check)+1
+assert data[:512] == sector(7,1,1971210,crc(1,7,1,1971210))
+assert data[512:1024] == sector(7,2,504631050,check)
+assert data[1024:1536] == sector(7,2,tag)
+assert not any(data[1536:])
+for name,offset in (("torn-redo",536),("torn-commit",1040)):
+    altered = bytearray(data)
+    altered[offset] ^= 1
+    (p/(name+".img")).write_bytes(altered)
+PY
+boot 3 F "$scratch/torn-redo.img"
+boot 3 F "$scratch/torn-commit.img"
+echo 'PASS: persisted ATA redo and commit ordering, fresh-boot recovery and corruption rejection'

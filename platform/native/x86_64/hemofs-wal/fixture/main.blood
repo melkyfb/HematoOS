@@ -1,0 +1,63 @@
+namespace walfixture
+
+/// Only the private three-sector test image on the IDE slave is supported.
+/// The old node is immutable; sector 1 is redo, sector 2 is commit.
+@overflow(wrap)
+fn empty_from(address: u64, offset: u64) -> bool needs { x86.Mmio } {
+    loop (i: u64 = offset) {
+        if i == 512 { return true }
+        if x86.Mmio.read64(address + i) != 0 { return false }
+        continue(i + 8)
+    }
+}
+
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { x86.Ports, x86.Cpu, x86.Mmio } {
+        let old: u64 = 163840
+        let redo: u64 = 164352
+        let commit: u64 = 164864
+        if !x86.e820.usable(old, 1536) { return 70 }
+        if !x86.ata.read(0, old) || !x86.ata.read(1, redo) || !x86.ata.read(2, commit) { return 70 }
+        let id = x86.Mmio.read64(old)
+        let generation = x86.Mmio.read64(old + 8)
+        let keys = x86.Mmio.read64(old + 16)
+        let check = x86.Mmio.read64(old + 24)
+        if id != 7 || generation != 1 || keys != 1971210 || !empty_from(old, 32) || !hemofs.indexblock.valid(id, generation, keys, check) { return 70 }
+        let mode = x86.Ports.in8(233)
+        let redo_check = hemofs.indexblock.checksum(id, 2, 504631050)
+        if mode == 1 {
+            if !empty_from(redo, 0) || !empty_from(commit, 0) { return 70 }
+            x86.Mmio.write64(redo, id)
+            x86.Mmio.write64(redo + 8, 2)
+            x86.Mmio.write64(redo + 16, 504631050)
+            x86.Mmio.write64(redo + 24, redo_check)
+            // ATA.write returns true only after its FLUSH CACHE completes.
+            if !x86.ata.write(1, redo) { return 70 }
+            return 68
+        }
+        let redo_id = x86.Mmio.read64(redo)
+        let next = x86.Mmio.read64(redo + 8)
+        let new_keys = x86.Mmio.read64(redo + 16)
+        let new_check = x86.Mmio.read64(redo + 24)
+        let tag = hemofs.indexblock.commit_tag(id, next, new_check)
+        if mode == 2 {
+            // Never issue a commit for an unvalidated replacement.
+            if !empty_from(commit, 0) || !empty_from(redo, 32) || redo_id != id || next != 2 || new_keys != 504631050 || new_check != redo_check { return 70 }
+            x86.Mmio.write64(commit, id)
+            x86.Mmio.write64(commit + 8, next)
+            x86.Mmio.write64(commit + 16, tag)
+            if !x86.ata.write(2, commit) { return 70 }
+            return 67
+        }
+        if mode != 3 { return 70 }
+        if empty_from(commit, 0) {
+            // A missing commit does not expose arbitrary torn redo bytes.
+            if hemofs.indexblock.recover(id, generation, keys, check, next, new_keys, new_check, 0) == 1 { return 79 }
+            return 70
+        }
+        if redo_id != id || !empty_from(redo, 32) || !empty_from(commit, 24) || x86.Mmio.read64(commit) != id || x86.Mmio.read64(commit + 8) != next { return 70 }
+        if hemofs.indexblock.recover(id, generation, keys, check, next, new_keys, new_check, x86.Mmio.read64(commit + 16)) == 2 { return 78 }
+        70
+    }
+}
