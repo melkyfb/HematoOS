@@ -1,0 +1,5 @@
+Package {
+    name: "gopsmoke"
+    entry: "gopsmoke.main"
+    deps: [Dep { name: "core" }, Dep { name: "hemodesktop" }, Dep { name: "firmware", allow_ffi: true }]
+}
