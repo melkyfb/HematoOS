@@ -62,3 +62,4 @@ boot 29 W
 boot 31 W
 for mode in 32 33 34 35 36 38 39; do boot "$mode" D; done
 boot 37 W
+boot 40 K
