@@ -70,6 +70,8 @@ pub fn acquire(slot: u64) -> bool needs { x86.Mmio, x86.Atomic } {
     let data = if x86.Mmio.read16(102456) == 2 { root + 20480 } else { 0 }
     // Fail closed: an unexpected mapping pins this extent and is never dispatched.
     if !pristine(root, root + 16384, data, 7) { return false }
+    // Clear reserved anonymous backing even on first boot, before READY.
+    scrub_anonymous(slot)
     x86.Atomic.store(143624 + slot * 8, root)
     true
 }
@@ -93,12 +95,7 @@ pub fn discard(slot: u64) -> bool needs { x86.Atomic, x86.Mmio } {
             }
             // The root is inactive; retire its anonymous backing before
             // publishing the root or backing slot as free.
-            loop (offset: u64 = 0) {
-                if offset == 4096 { break }
-                x86.Mmio.write64(4063232 + slot * 4096 + offset, 0)
-                x86.Mmio.write64(4071424 + slot * 4096 + offset, 0)
-                continue(offset + 8)
-            }
+            scrub_anonymous(slot)
             x86.Atomic.store(143624 + slot * 8, 0)
             x86.Atomic.store(143616, free | bit)
             return true
@@ -133,4 +130,16 @@ pub fn verify_fixed(slot: u64) -> bool needs { x86.Mmio } {
     if slot == 0 { return pristine(262144, 299008, 0, 1) }
     if slot == 1 { return pristine(278528, 303104, 0, 1) }
     false
+}
+
+/// The caller owns an inactive slot. Both private backing pages are scrubbed
+/// before publication and again at retirement, even if never mapped.
+@overflow(wrap)
+fn scrub_anonymous(slot: u64) needs { x86.Mmio } {
+    loop (offset: u64 = 0) {
+        if offset == 4096 { break }
+        x86.Mmio.write64(4063232 + slot * 4096 + offset, 0)
+        x86.Mmio.write64(4071424 + slot * 4096 + offset, 0)
+        continue(offset + 8)
+    }
 }
