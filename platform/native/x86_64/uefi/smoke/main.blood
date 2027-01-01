@@ -12,15 +12,21 @@ pub fn main() -> u8 {
         let count = core.boot.descriptor_count(bytes, stride, version)
         if bytes > 65536 || count == 0 { return 77 }
         let limit: u64 = 4503599627370496
-        let candidate = loop (i: u64 = 0, found: bool = false) {
-            if i == count { break found }
+        let stack = firmware.Handoff.stack_base()
+        let stack_end = core.boot.page_end(stack, 4, limit)
+        if stack == 0 || stack_end == 0 { return 77 }
+        let candidate = loop (i: u64 = 0, found: bool = false, owners: u64 = 0) {
+            if i == count { break found && owners == 1 }
             let kind = firmware.Handoff.descriptor_word(i, 0)
             let base = firmware.Handoff.descriptor_word(i, 1)
             let pages = firmware.Handoff.descriptor_word(i, 2)
             let attrs = firmware.Handoff.descriptor_word(i, 3)
             if !core.boot.descriptor_valid(kind, base, pages, limit) { return 77 }
             let usable = core.boot.conventional_candidate(kind, base, pages, attrs, limit)
-            continue(i + 1, found || usable)
+            let end = core.boot.page_end(base, pages, limit)
+            let overlap = base < stack_end && stack < end
+            if overlap && !(kind == 2 && base <= stack && end >= stack_end && (attrs & 9223372036854775808) == 0) { return 77 }
+            continue(i + 1, found || usable, owners + (if overlap { 1 } else { 0 }))
         }
         if !candidate { return 77 }
         // Negative checks prove the accessor refuses the first invalid record
