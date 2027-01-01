@@ -27,7 +27,7 @@ boot 233 E overlap
 
 # The odd PID exits normally. The even PID deliberately triggers one
 # synchronous user exception. No faulting instruction may be resumed.
-for mode in 235 236 237 238 239 240 241; do
+for mode in 235 236 237 238 239 240 241 248 249; do
     case $mode in
         235) fault='xor %edx, %edx; mov $1, %eax; xor %ecx, %ecx; div %ecx' ;;
         236) fault='ud2' ;;
