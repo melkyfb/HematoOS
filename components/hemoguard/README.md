@@ -42,3 +42,15 @@ The native smoke executes a read route and a separately approved write route
 against different fixed private words, rejects stale state, revocation, wrong
 scope, approval/lease failure and replay. This is not a persisted job queue,
 concurrent scheduler or address-space isolation of plugin code.
+
+## Recovery history and stale tickets
+
+Adjacent sealed snapshots must also describe a structurally possible state
+transition, including the fenced restart to UNKNOWN. This detects impossible
+jumps despite consecutive revision numbers; it cannot reconstruct whether
+past policy checks or effects were genuine. Under the serialized supervisor
+lock, an exact queued ticket can be removed only after a trusted sealed
+snapshot of that task supersedes its revision and previous workers are fenced.
+Recovery never starts a service. The native smoke exercises both recovery and
+queue retirement without a side effect. The trusted fencing and durable store
+remain external preconditions.

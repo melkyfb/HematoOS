@@ -30,3 +30,19 @@ test "only a current sealed leased and registered task can dispatch" {
     assert ready_queue.begin(one, 101, record, check, registry.revoke(registered, handle), handle, 2, 2, true, 7, 7, 1, 1, 80, 50) == 0
     assert ready_queue.begin(one, 101, record, 0, registered, handle, 2, 2, true, 7, 7, 1, 1, 80, 50) == 0
 }
+
+test "fenced restart retires only exact superseded queue tickets" {
+    let ready = supervisor.snapshot(5, 4)
+    let queued = ready_queue.enqueue(ready_queue.enqueue(0, 101, ready), 102, ready)
+    let first = ready_queue.ticket(101, ready)
+    let second = ready_queue.ticket(102, ready)
+    let unknown = supervisor.snapshot(9, 6)
+    let check = supervisor.seal(unknown)
+    assert ready_queue.retire_stale(queued, first, 101, unknown, check, true) == second
+    assert ready_queue.retire_stale(queued, second, 102, unknown, check, true) == first
+    assert ready_queue.retire_stale(queued, first, 101, unknown, check, false) == queued
+    assert ready_queue.retire_stale(queued, first, 102, unknown, check, true) == queued
+    assert ready_queue.retire_stale(queued, first, 101, unknown, 0, true) == queued
+    assert ready_queue.retire_stale(queued, first, 101, ready, supervisor.seal(ready), true) == queued
+    assert ready_queue.retire_stale(queued, ready_queue.ticket(103, ready), 103, unknown, check, true) == queued
+}

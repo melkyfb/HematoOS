@@ -333,9 +333,11 @@ security boundary for arbitrary programs.
 
 ## Static user ELF profile
 
-The process disk uses disk --user to put a length at 0x18ff8 and a second
-ELF at 0x19000 in the BIOS staging area. The kernel must fit 36856 bytes
-and the user file must fit 12288 bytes. The Blood loader requires ELF64
+The process disk uses disk --user to stage up to 49152 kernel bytes,
+followed by an eight-byte length and up to 12288 user bytes. The BIOS
+loads 121 sectors into the 64 KiB window at 0x10000, copies the kernel
+segments, then relocates the user length to 0x18ff8 and ELF to 0x19000.
+This preserves the existing user loader ABI. The Blood loader requires ELF64
 little-endian x86-64 ET_EXEC with an RX PT_LOAD at file offset 4096,
 entry and virtual address 0x400000. It clears the rest of the 4 KiB page.
 An optional second RW segment at 0x402000 uses file offset 8192. Each
