@@ -2,11 +2,25 @@ namespace hemofs.directoryfixture
 
 priv fn recover_json(input: str) -> u64 fails { std.json.Bad, std.NotFound } {
     let doc = std.json.Value.parse(input)?
-    if !doc.is_array() || doc.len() != 14 { return 0 }
+    if !doc.is_array() || (doc.len() != 14 && doc.len() != 19) { return 0 }
+    let limit: u64 = if doc.len() == 19 { 19 } else { 14 }
     loop (i: u64 = 0) {
-        if i == 14 { break }
+        if i == limit { break }
         if doc.at(i)?.as_u64() == .None { return 0 }
         continue(i + 1)
+    }
+    if doc.len() == 19 {
+        return hemofs.mutation.recover(
+            doc.at(0)?.as_u64() ?? 0, doc.at(1)?.as_u64() ?? 0,
+            doc.at(2)?.as_u64() ?? 0, doc.at(3)?.as_u64() ?? 0,
+            doc.at(4)?.as_u64() ?? 0, doc.at(5)?.as_u64() ?? 0,
+            doc.at(6)?.as_u64() ?? 0, doc.at(7)?.as_u64() ?? 0,
+            doc.at(8)?.as_u64() ?? 0, doc.at(9)?.as_u64() ?? 0,
+            doc.at(10)?.as_u64() ?? 0, doc.at(11)?.as_u64() ?? 0,
+            doc.at(12)?.as_u64() ?? 0, doc.at(13)?.as_u64() ?? 0,
+            doc.at(14)?.as_u64() ?? 0, doc.at(15)?.as_u64() ?? 0,
+            doc.at(16)?.as_u64() ?? 0, doc.at(17)?.as_u64() ?? 0,
+            doc.at(18)?.as_u64() ?? 0)
     }
     hemofs.directory.recover(
         doc.at(0)?.as_u64() ?? 0, doc.at(1)?.as_u64() ?? 0,

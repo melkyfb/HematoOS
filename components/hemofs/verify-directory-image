@@ -29,6 +29,35 @@ for name, index, value, expected in [
     altered = baseline.copy()
     altered[index] = value
     cases[name] = altered, expected
+# Independent expected records for all three file operations. Persist
+# each cut separately, reopen in a fresh Blood verifier process.
+def mutation_case(generation, previous, op, name, ref, replacement, successor):
+    previous_crc = crc(3, 7, generation, *previous)
+    successor_crc = crc(3, 7, generation + 1, *successor)
+    marker = crc(4, 7, generation + 1, successor_crc) + 1
+    return [7, generation, *previous, previous_crc, generation,
+            op, name, ref, replacement,
+            generation + 1, *successor, successor_crc, marker]
+
+file_b = 11 | (2 << 16) | (1 << 32)
+create = mutation_case(1, [0, 0, 0, 0], 1, 65, a, 0, [65, a, 0, 0])
+rename = mutation_case(2, [65, a, 66, file_b], 3, 65, a, 67, [67, a, 66, file_b])
+unlink = mutation_case(3, [67, a, 66, file_b], 2, 67, a, 0, [66, file_b, 0, 0])
+for verb, record in [("create", create), ("rename", rename), ("unlink", unlink)]:
+    cases[verb + "-committed"] = record, b"NEW"
+    cases[verb + "-no-commit"] = record[:-1] + [0], b"OLD"
+    cases[verb + "-torn-tag"] = record[:-1] + [record[-1] ^ 1], None
+    stale = record.copy()
+    stale[7] -= 1
+    cases[verb + "-stale-intent"] = stale, None
+    torn = record.copy()
+    torn[13] ^= 1
+    cases[verb + "-torn-page"] = torn, None
+
+# An unrelated edit with a freshly recomputed valid checksum and commit
+# still cannot be replayed as the requested rename.
+forged = mutation_case(2, [65, a, 66, file_b], 3, 65, a, 67, [67, a, 68, file_b])
+cases["unrelated-valid-successor"] = forged, None
 for name, (values, expected) in cases.items():
     path = root / (name + ".json")
     with path.open("xb") as out:
@@ -41,5 +70,5 @@ for name, (values, expected) in cases.items():
         assert proc.returncode != 0 and not proc.stdout, name
     else:
         assert proc.returncode == 0 and proc.stdout == expected, (name, proc.stderr)
-print("PASS: persisted directory replacement, parent binding and torn record rejection")
+print("PASS: persisted directory replacement, recorded file mutations and torn record rejection")
 PY
