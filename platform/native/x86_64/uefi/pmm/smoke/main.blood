@@ -1,7 +1,7 @@
 namespace pmmsmoke
 
 /// Inspect real firmware descriptors before and after ExitBootServices.
-/// Validate two independent conventional candidates and exercise their lifecycle.
+/// Validate a uniquely covered conventional extent and recycle eight frames.
 /// 2^52 is a conservative representational ceiling, not a CPUID result.
 @overflow(wrap)
 pub fn main() -> u8 {
@@ -33,60 +33,71 @@ pub fn main() -> u8 {
         // and refuses a field outside its four-entry allowlist.
         if firmware.Handoff.descriptor_word(count, 0) != 18446744073709551615 { return 77 }
         if firmware.Handoff.descriptor_word(0, 4) != 18446744073709551615 { return 77 }
-        let page = loop (i: u64 = 0, best: u64 = 0) {
+        // Select the highest aligned 256 KiB extent wholly within one
+        // conventional descriptor and the bounded 4–128 MiB identity map.
+        let pool = loop (i: u64 = 0, best: u64 = 0) {
             if i == count { break best }
             let kind = firmware.Handoff.descriptor_word(i, 0)
             let base = firmware.Handoff.descriptor_word(i, 1)
             let pages = firmware.Handoff.descriptor_word(i, 2)
             let attrs = firmware.Handoff.descriptor_word(i, 3)
-            let next = core.uefi_pmm.candidate(kind, base, pages, attrs, 4194304, 134217728, limit)
-            continue(i + 1, if next > best { next } else { best })
+            if !core.boot.conventional_candidate(kind, base, pages, attrs, limit) { continue(i + 1, best) }
+            let end = core.boot.page_end(base, pages, limit)
+            let high = (if end < 134217728 { end } else { 134217728 }) & 18446744073709289472
+            if high < 4456448 { continue(i + 1, best) }
+            let start = high - 262144
+            if start < base || start < 4194304 { continue(i + 1, best) }
+            continue(i + 1, if start > best { start } else { best })
         }
-        if page == 0 { return 77 }
-        let second = loop (i: u64 = 0, best: u64 = 0) {
-            if i == count { break best }
-            let kind = firmware.Handoff.descriptor_word(i, 0)
-            let base = firmware.Handoff.descriptor_word(i, 1)
-            let pages = firmware.Handoff.descriptor_word(i, 2)
-            let attrs = firmware.Handoff.descriptor_word(i, 3)
-            let next = core.uefi_pmm.candidate(kind, base, pages, attrs, 4194304, page, limit)
-            continue(i + 1, if next > best { next } else { best })
-        }
-        if second == 0 || second >= page { return 77 }
+        if pool == 0 { return 77 }
         let unique = loop (i: u64 = 0, hits: u64 = 0) {
             if i == count { break hits == 1 }
             let base = firmware.Handoff.descriptor_word(i, 1)
             let pages = firmware.Handoff.descriptor_word(i, 2)
-            let overlap = core.uefi_pmm.overlaps(page, base, pages, limit)
-            if overlap && !core.boot.conventional_candidate(firmware.Handoff.descriptor_word(i, 0), base, pages, firmware.Handoff.descriptor_word(i, 3), limit) { return 77 }
-            continue(i + 1, hits + (if overlap { 1 } else { 0 }))
+            let mask = core.extent.coverage(pool, base, pages, limit)
+            if mask != 0 {
+                if mask != 18446744073709551615 || !core.boot.conventional_candidate(firmware.Handoff.descriptor_word(i, 0), base, pages, firmware.Handoff.descriptor_word(i, 3), limit) { return 77 }
+                continue(i + 1, hits + 1)
+            }
+            continue(i + 1, hits)
         }
         if !unique { return 77 }
-        let unique_second = loop (i: u64 = 0, hits: u64 = 0) {
-            if i == count { break hits == 1 }
-            let base = firmware.Handoff.descriptor_word(i, 1)
-            let pages = firmware.Handoff.descriptor_word(i, 2)
-            let overlap = core.uefi_pmm.overlaps(second, base, pages, limit)
-            if overlap && !core.boot.conventional_candidate(firmware.Handoff.descriptor_word(i, 0), base, pages, firmware.Handoff.descriptor_word(i, 3), limit) { return 77 }
-            continue(i + 1, hits + (if overlap { 1 } else { 0 }))
-        }
-        if !unique_second { return 77 }
         let phase = firmware.Handoff.phase()
         let denied: u64 = 18446744073709551615
         if phase == 0 {
-            if firmware.Handoff.claim(page) != 0 || firmware.Handoff.release(page) != 0 || firmware.Handoff.mark(page, 11) != 0 || firmware.Handoff.word(page) != denied { return 77 }
+            if firmware.Handoff.pool(pool) != 0 || firmware.Handoff.claim(pool) != 0 || firmware.Handoff.release(pool) != 0 || firmware.Handoff.mark(pool, 11) != 0 || firmware.Handoff.word(pool) != denied { return 77 }
             return 85
         }
-        if phase != 1 || firmware.Handoff.claim(page + 1) != 0 || firmware.Handoff.claim(page) != 1 || firmware.Handoff.claim(page) != 0 { return 77 }
-        if firmware.Handoff.claim(second) != 1 || firmware.Handoff.claim(second) != 0 { return 77 }
-        if firmware.Handoff.word(page) != 0 || firmware.Handoff.word(second) != 0 { return 77 }
-        if firmware.Handoff.mark(page, 11) != 1 || firmware.Handoff.mark(second, 22) != 1 { return 77 }
-        if firmware.Handoff.word(page) != 11 || firmware.Handoff.word(second) != 22 { return 77 }
-        if firmware.Handoff.release(page + 1) != 0 || firmware.Handoff.mark(page + 1, 99) != 0 || firmware.Handoff.word(page + 1) != denied { return 77 }
-        if firmware.Handoff.release(page) != 1 || firmware.Handoff.release(page) != 0 || firmware.Handoff.word(page) != denied { return 77 }
-        if firmware.Handoff.mark(page, 99) != 0 || firmware.Handoff.word(second) != 22 { return 77 }
-        if firmware.Handoff.claim(page) != 1 || firmware.Handoff.word(page) != 0 || firmware.Handoff.word(second) != 22 { return 77 }
-        if firmware.Handoff.release(second) != 1 || firmware.Handoff.release(page) != 1 || firmware.Handoff.word(second) != denied || firmware.Handoff.word(page) != denied { return 77 }
+        if phase != 1 || firmware.Handoff.pool(pool + 4096) != 0 || firmware.Handoff.pool(pool) != 1 || firmware.Handoff.pool(pool) != 0 { return 77 }
+        if core.extent.run(255, 8, 8) != 255 { return 77 }
+        loop (free: u64 = 255, index: u64 = 0) {
+            let token = core.extent.run(free, 1, 1)
+            if token == 0 {
+                if index != 8 { return 77 }
+                break
+            }
+            let address = core.frames.address(pool, token)
+            if address != pool + index * 4096 || firmware.Handoff.claim(address) != 1 || firmware.Handoff.claim(address) != 0 || firmware.Handoff.word(address) != 0 { return 77 }
+            if firmware.Handoff.mark(address, index + 1) != 1 { return 77 }
+            continue(free & (token ^ denied), index + 1)
+        }
+        if firmware.Handoff.claim(pool + 32768) != 0 || firmware.Handoff.claim(pool + 1) != 0 || firmware.Handoff.word(pool + 32768) != denied { return 77 }
+        loop (index: u64 = 0) {
+            if index == 8 { break }
+            if firmware.Handoff.word(pool + index * 4096) != index + 1 { return 77 }
+            continue(index + 1)
+        }
+        let hole = pool + 12288
+        if firmware.Handoff.release(hole + 1) != 0 || firmware.Handoff.release(hole) != 1 || firmware.Handoff.release(hole) != 0 || firmware.Handoff.word(hole) != denied || firmware.Handoff.mark(hole, 99) != 0 { return 77 }
+        if !core.extent.release_allowed(255, 0, 8) || core.extent.run(8, 1, 1) != 8 { return 77 }
+        if firmware.Handoff.claim(hole) != 1 || firmware.Handoff.word(hole) != 0 { return 77 }
+        loop (index: u64 = 0) {
+            if index == 8 { break }
+            let address = pool + index * 4096
+            let expected = if index == 3 { 0 } else { index + 1 }
+            if firmware.Handoff.word(address) != expected || firmware.Handoff.release(address) != 1 || firmware.Handoff.word(address) != denied { return 77 }
+            continue(index + 1)
+        }
         85
     }
 }

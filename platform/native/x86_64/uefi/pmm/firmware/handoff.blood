@@ -5,6 +5,7 @@ namespace firmware
 pub extern service Handoff {
     fn stack_base() -> u64 = "hemo_efi_stack_base"
     fn phase() -> u64 = "hemo_efi_phase"
+    fn pool(base: u64) -> u64 = "hemo_efi_pool"
     fn claim(page: u64) -> u64 = "hemo_efi_claim"
     fn release(page: u64) -> u64 = "hemo_efi_release"
     fn mark(page: u64, value: u64) -> u64 = "hemo_efi_mark"
