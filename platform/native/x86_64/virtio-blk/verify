@@ -36,13 +36,14 @@ for name, check in [("valid", b), ("corrupt", b ^ 1)]:
         out.truncate(2**20)
 PY
 boot() {
-    local marker=$1 status=0
-    shift
+    local marker=$1 mode=$2 status=0
+    shift 2
     : > "$tmp/debug"
     timeout 10s qemu-system-x86_64 -machine pc -accel tcg -m 64M -nodefaults \
         -display none -no-reboot -nic none -boot c \
         -drive file="$tmp/boot.img",format=raw,if=ide,index=0 \
-        -debugcon file:"$tmp/debug" "$@" || status=$?
+        -chardev file,id=log,path="$tmp/debug" \
+        -device isa-debugcon,chardev=log,iobase=233,readback="$mode" "$@" || status=$?
     if [[ $status != 124 ]] || ! printf %s "$marker" | cmp - "$tmp/debug"; then
         echo "VirtIO boot failed: status $status, expected $marker" >&2
         od -An -tx1 "$tmp/debug" >&2
@@ -51,11 +52,62 @@ boot() {
     echo "PASS: VirtIO-blk fixture emitted $marker"
 }
 sha256sum "$tmp/valid.img" "$tmp/corrupt.img" > "$tmp/hashes"
-boot N
+boot N 233
 for image in valid corrupt; do
     marker=V
     [[ "$image" == valid ]] || marker=C
-    boot "$marker" -drive file="$tmp/$image.img",format=raw,if=none,id=fixture,readonly=on \
+    boot "$marker" 233 -drive file="$tmp/$image.img",format=raw,if=none,id=fixture,readonly=on \
         -device virtio-blk-pci,drive=fixture,disable-modern=on,addr=04.0
 done
 sha256sum -c "$tmp/hashes"
+
+python3 - "$tmp" <<'PY'
+import pathlib, struct, sys, zlib
+root = pathlib.Path(sys.argv[1])
+old = 1971210
+check = zlib.crc32(struct.pack("<4Q",1,7,1,old))
+with (root/"wal.img").open("xb") as out:
+    out.write(struct.pack("<4Q",7,1,old,check))
+    out.truncate(2**20)
+PY
+wal_boot() {
+    local mode=$1 marker=$2 image=$3
+    boot "$marker" "$mode" -drive file="$image",format=raw,if=none,id=fixture,cache=writeback \
+        -device virtio-blk-pci,drive=fixture,disable-modern=on,addr=04.0
+}
+# This writable path must not issue any OUT to a read-only device.
+sha256sum "$tmp/wal.img" > "$tmp/old.sha"
+boot F 1 -drive file="$tmp/wal.img",format=raw,if=none,id=fixture,readonly=on \
+    -device virtio-blk-pci,drive=fixture,disable-modern=on,addr=04.0
+sha256sum -c "$tmp/old.sha"
+wal_boot 3 O "$tmp/wal.img"
+wal_boot 1 D "$tmp/wal.img"
+wal_boot 3 O "$tmp/wal.img"
+wal_boot 2 C "$tmp/wal.img"
+wal_boot 3 N "$tmp/wal.img"
+sha256sum "$tmp/wal.img" > "$tmp/committed.sha"
+wal_boot 1 F "$tmp/wal.img"
+wal_boot 2 F "$tmp/wal.img"
+sha256sum -c "$tmp/committed.sha"
+python3 - "$tmp" <<'PY'
+import pathlib, struct, sys, zlib
+root = pathlib.Path(sys.argv[1])
+data = (root/"wal.img").read_bytes()
+def sector(*words):
+    return struct.pack("<"+"Q"*len(words),*words).ljust(512,b"\0")
+def crc(*words):
+    return zlib.crc32(struct.pack("<"+"Q"*len(words),*words))
+check = crc(1,7,2,504631050)
+tag = crc(2,7,2,check)+1
+assert data[:512] == sector(7,1,1971210,crc(1,7,1,1971210))
+assert data[512:1024] == sector(7,2,504631050,check)
+assert data[1024:1536] == sector(7,2,tag)
+assert not any(data[1536:])
+for name,offset in (("torn-redo",536),("torn-commit",1040)):
+    altered = bytearray(data)
+    altered[offset] ^= 1
+    (root/(name+".img")).write_bytes(altered)
+PY
+wal_boot 3 F "$tmp/torn-redo.img"
+wal_boot 3 F "$tmp/torn-commit.img"
+echo 'PASS: VirtIO OUT and FLUSH persisted separate redo/commit records; restart and corruption matrix'
