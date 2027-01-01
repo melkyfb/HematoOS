@@ -69,3 +69,22 @@ pub fn retire_stale(state: u64, value: u64, task_id: u64, record: u64, check: u6
         hemoguard.supervisor.revision(record) <= (value >> 16) { return state }
     cancel(state, value)
 }
+
+/// Reconcile one recovered ticket after fencing old workers. A verified
+/// exact READY record keeps its position. A superseding durable revision
+/// retires the stale ticket; a newer READY must be enqueued separately.
+/// UINT64_MAX means stop and reconcile manually, including missing records,
+/// an equal but non-READY revision, and ambiguous task identity. This value
+/// is not a valid queue (its two task IDs collide). No authority is granted.
+pub fn reconcile(state: u64, value: u64, task_id: u64, record: u64, check: u64, workers_fenced: bool) -> u64 {
+    if !workers_fenced || !valid(state) || !entry_valid(value) ||
+        (head(state) != value && tail(state) != value) || (value & 65535) != task_id ||
+        !hemoguard.supervisor.sealed(record, check) { return 18446744073709551615 }
+    let revision = hemoguard.supervisor.revision(record)
+    if revision < (value >> 16) { return 18446744073709551615 }
+    if revision == (value >> 16) {
+        if ticket(task_id, record) != value { return 18446744073709551615 }
+        return state
+    }
+    retire_stale(state, value, task_id, record, check, true)
+}
