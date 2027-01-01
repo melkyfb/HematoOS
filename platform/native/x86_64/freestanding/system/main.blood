@@ -17,6 +17,20 @@ pub fn main() -> u8 {
         let second = x86.physical.allocate()
         if !x86.e820.usable(first, 4096) || second == 0 || first == second { return 53 }
         if x86.physical.release(2097152) || x86.physical.release(4194305) { return 54 }
+        // Inject private allocator metadata corruption before any page reuse.
+        x86.Mmio.write64(65544, first)
+        if x86.physical.allocate() != 0 || x86.physical.release(first) { return 156 }
+        if x86.Mmio.read8(24576) != 1 || x86.Mmio.read8(24577) != 1 { return 157 }
+        x86.Mmio.write64(65544, second)
+        x86.Mmio.write8(24577, 3)
+        if x86.physical.allocate() != 0 || x86.physical.release(first) { return 158 }
+        x86.Mmio.write8(24577, 1)
+        x86.Mmio.write64(65544, 0)
+        if x86.physical.allocate() != 0 || x86.physical.release(first) { return 159 }
+        x86.Mmio.write64(65544, second)
+        x86.Mmio.write64(65544, 2097152)
+        if x86.physical.allocate() != 0 || x86.physical.release(first) { return 160 }
+        x86.Mmio.write64(65544, second)
         if !x86.physical.release(first) || x86.physical.release(first) { return 55 }
         if x86.physical.allocate() != first { return 56 }
         if (x86.Ring0.efer_low() & 2048) == 0 {
