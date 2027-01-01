@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Host-only deterministic local effect fixture; real Milo is not required.
+set -euo pipefail
+cd "$(dirname "$0")"
+unset BLOOD_DB BLOOD_STD_STORE
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir -p "$scratch/workspace/"{hemoguard,miloadapter,localexecutorfixture}
+cp ../hemoguard/{package,authority,task,supervisor,proposal,dispatch,receipt}.blood "$scratch/workspace/hemoguard/"
+cp contract.blood "$scratch/workspace/miloadapter/"
+printf '%s\n' 'Package { name: "miloadapter" }' > "$scratch/workspace/miloadapter/package.blood"
+cp local-executor-fixture/*.blood "$scratch/workspace/localexecutorfixture/"
+printf '%s\n' 'Workspace { members: ["hemoguard", "miloadapter", "localexecutorfixture"] }' > "$scratch/workspace/workspace.blood"
+(cd "$scratch/workspace/localexecutorfixture"; blood build localexecutorfixture.main -o "$scratch/policy")
+python3 exercise-local-executor.py "$scratch" "$scratch/policy" fixture-response.json

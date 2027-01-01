@@ -1,0 +1,14 @@
+namespace hemoguard.receipt
+
+/// Only independently observed content bound to the immutable action and a
+/// live, matching worker fence may enter verification or complete a task.
+/// This scalar policy does not read files, calculate hashes or mint authority.
+pub fn advance(record: u64, seal: u64, expected: u64, action: u64, receipt_action: u64, worker: u64, owner: u64, generation: u64, current: u64, expires: u64, now: u64, content_ok: bool, finish: bool) -> u64 {
+    if !content_ok || action == 0 || action != receipt_action || !hemoguard.supervisor.sealed(record, seal) { return 0 }
+    let state = hemoguard.supervisor.state(record)
+    let lease = hemoguard.task.lease_matches(worker, owner, generation, current, expires, now)
+    if !lease { return 0 }
+    if finish && state == 7 { return hemoguard.supervisor.transition(record, expected, 8, true, false, true, false) }
+    if !finish && state == 6 { return hemoguard.supervisor.transition(record, expected, 7, true, false, true, false) }
+    0
+}

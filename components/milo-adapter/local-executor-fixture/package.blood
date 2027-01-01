@@ -1,0 +1,5 @@
+Package {
+    name: "localexecutorfixture"
+    entry: "localexecutorfixture.main"
+    deps: [Dep { name: "hemoguard" }, Dep { name: "miloadapter" }]
+}

@@ -1,0 +1,15 @@
+namespace hemoguard
+
+test "receipt requires observed content, exact action and live worker fence" {
+    let running = supervisor.snapshot(6, 11)
+    let verifying = supervisor.snapshot(7, 12)
+    let seal = supervisor.seal(running)
+    assert receipt.advance(running, seal, 11, 99, 99, 7, 7, 4, 4, 80, 50, true, false) == verifying
+    assert receipt.advance(running, seal, 11, 99, 98, 7, 7, 4, 4, 80, 50, true, false) == 0
+    assert receipt.advance(running, seal, 11, 99, 99, 7, 7, 4, 5, 80, 50, true, false) == 0
+    assert receipt.advance(running, seal, 11, 99, 99, 7, 7, 4, 4, 50, 50, true, false) == 0
+    assert receipt.advance(running, seal, 11, 99, 99, 7, 7, 4, 4, 80, 50, false, false) == 0
+    assert receipt.advance(running, seal, 11, 99, 99, 7, 7, 4, 4, 80, 50, true, true) == 0
+    assert receipt.advance(verifying, supervisor.seal(verifying), 12, 99, 99, 7, 7, 4, 4, 80, 50, true, true) == supervisor.snapshot(8, 13)
+    assert receipt.advance(verifying, supervisor.seal(verifying), 11, 99, 99, 7, 7, 4, 4, 80, 50, true, true) == 0
+}
