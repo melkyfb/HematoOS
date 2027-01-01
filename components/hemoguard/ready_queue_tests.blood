@@ -1,0 +1,32 @@
+namespace hemoguard
+
+test "ready queue preserves FIFO, rejects duplicates and cancels exact revisions" {
+    let record = supervisor.snapshot(5, 4)
+    let a = ready_queue.ticket(101, record)
+    let b = ready_queue.ticket(102, record)
+    let one = ready_queue.enqueue(0, 101, record)
+    let both = ready_queue.enqueue(one, 102, record)
+    assert ready_queue.head(both) == a && ready_queue.tail(both) == b
+    assert ready_queue.enqueue(one, 101, supervisor.snapshot(5, 5)) == one
+    assert ready_queue.enqueue(both, 103, record) == both
+    assert ready_queue.consume(both, b) == both && ready_queue.consume(both, a) == b
+    assert ready_queue.cancel(both, b) == a && ready_queue.cancel(both, a) == b
+    assert ready_queue.cancel(both, ready_queue.ticket(101, supervisor.snapshot(5, 5))) == both
+    assert ready_queue.consume(b, b) == 0
+    assert ready_queue.ticket(65536, record) == 0 && ready_queue.ticket(101, supervisor.snapshot(5, 65536)) == 0
+    assert ready_queue.ticket(101, supervisor.snapshot(6, 4)) == 0
+}
+
+test "only a current sealed leased and registered task can dispatch" {
+    let record = supervisor.snapshot(5, 4)
+    let check = supervisor.seal(record)
+    let one = ready_queue.enqueue(0, 101, record)
+    let registered = registry.register(0, 2)
+    let handle = registry.handle(registered, 2)
+    assert ready_queue.begin(one, 101, record, check, registered, handle, 2, 2, true, 7, 7, 1, 1, 80, 50) == supervisor.snapshot(6, 5)
+    assert ready_queue.begin(one, 102, record, check, registered, handle, 2, 2, true, 7, 7, 1, 1, 80, 50) == 0
+    assert ready_queue.begin(one, 101, record, check, registered, handle, 2, 2, false, 7, 7, 1, 1, 80, 50) == 0
+    assert ready_queue.begin(one, 101, record, check, registered, handle, 2, 2, true, 7, 7, 1, 2, 80, 50) == 0
+    assert ready_queue.begin(one, 101, record, check, registry.revoke(registered, handle), handle, 2, 2, true, 7, 7, 1, 1, 80, 50) == 0
+    assert ready_queue.begin(one, 101, record, 0, registered, handle, 2, 2, true, 7, 7, 1, 1, 80, 50) == 0
+}
