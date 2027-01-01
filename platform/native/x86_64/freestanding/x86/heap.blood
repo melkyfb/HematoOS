@@ -6,7 +6,7 @@ namespace x86.heap
 fn rollback(start: u64, end: u64) needs { x86.Mmio, x86.Ring0 } {
     loop (address: u64 = start) {
         if address == end { break }
-        if !x86.physical.release(x86.paging.unmap(address)) { break }
+        if !x86.paging.release_zeroed(address) { break }
         continue(address + 4096)
     }
 }
@@ -20,7 +20,7 @@ fn extend(start: u64, end: u64) -> bool needs { x86.Mmio, x86.Ring0 } {
             rollback(start, address)
             return false
         }
-        if !x86.paging.map(address, page) {
+        if !x86.paging.map_zeroed(address, page) {
             rollback(start, address)
             if !x86.physical.release(page) { return false }
             return false
