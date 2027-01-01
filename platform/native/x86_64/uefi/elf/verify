@@ -73,9 +73,12 @@ opt -passes='default<O2>,verify' "$scratch/kernel-live.bc" -o "$scratch/kernel-o
 llc -mtriple=x86_64-unknown-none-elf -mcpu=x86-64 -mattr=-sse,-sse2,-mmx,-x87 \
     -relocation-model=static -filetype=obj "$scratch/kernel-opt.bc" -o "$scratch/kernel.o"
 as --64 kernel-data.S -o "$scratch/kernel-data.o"
-ld.lld -m elf_x86_64 -z max-page-size=4096 -T kernel.ld -o "$scratch/kernel.elf" "$scratch/kernel.o" "$scratch/kernel-data.o"
+# Use the same static GNU ELF linker as the native BIOS build; LLD remains
+# the PE/COFF linker. Check the exact ELF contract before embedding it.
+ld -m elf_x86_64 -static --fatal-warnings --no-undefined -z max-page-size=4096 -T kernel.ld -o "$scratch/kernel.elf" "$scratch/kernel.o" "$scratch/kernel-data.o"
 test -z "$(nm -u "$scratch/kernel.elf")"
 llvm-readelf -h -l "$scratch/kernel.elf"
+python3 check-kernel-elf.py "$scratch/kernel.elf"
 sha256sum "$scratch/kernel.elf"
 here="$PWD"
 (cd "$scratch"; clang --target=x86_64-pc-windows-msvc -c "$here/bridge.S" -o "$scratch/bridge.obj")
