@@ -1,0 +1,11 @@
+namespace miloadapter
+
+/// Hosted-only fixture response verifier. No shell, filesystem, model,
+/// connector, or command execution capability is requested by this entry.
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let bytes = std.sys.Stdio.read_all_bytes(65536) catch { std.sys.IoError { .. } => { return 1 } }
+    let response = bytes.to_str() ?? ""
+    if !contract.accepts(response) { return 1 }
+    std.sys.Stdio.write_out("MILO-CONTRACT-OK") catch { std.sys.IoError { .. } => { return 1 } }
+    0
+}

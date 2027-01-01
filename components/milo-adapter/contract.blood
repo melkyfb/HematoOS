@@ -1,0 +1,27 @@
+namespace miloadapter.contract
+
+// Milo M0 validates synthetic DTOs; it never executes these operations.
+// This adapter checks the exact ordered response to one pinned fixture.
+// A successful check does not confer authority or indicate agent execution.
+priv fn error_is(row: std.json.Value, code: u64) -> bool fails { std.NotFound } {
+    if !row.is_object() || row.len() != 2 || row.get("ok")?.as_bool() != .Some(false) { return false }
+    let error = row.get("error")?
+    error.is_object() && error.len() == 2 &&
+        error.get("code")?.as_u64() == .Some(code) &&
+        error.get("retryable")?.as_bool() == .Some(false)
+}
+
+priv fn verified(response: str) -> bool fails { std.json.Bad, std.NotFound } {
+    let doc = std.json.Value.parse(response)?
+    if !doc.is_array() || doc.len() != 3 { return false }
+    let row = doc.at(0)?
+    if !row.is_object() || row.len() != 2 || row.get("ok")?.as_bool() != .Some(true) { return false }
+    let value = row.get("value")?
+    if !value.is_object() || value.len() != 3 { return false }
+    if value.get("query")?.as_str() != .Some("hematoos-synthetic") || value.get("limit")?.as_u64() != .Some(1) { return false }
+    let scopes = value.get("scopes")?
+    if !scopes.is_array() || scopes.len() != 1 || scopes.at(0)?.as_str() != .Some("a0000000-0000-4000-8000-000000000001") { return false }
+    error_is(doc.at(1)?, 403)? && error_is(doc.at(2)?, 400)?
+}
+
+pub fn accepts(response: str) -> bool { verified(response) ?? false }

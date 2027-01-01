@@ -1,0 +1,14 @@
+namespace miloadapter
+
+test "known synthetic validation accepts only the pinned response order" {
+    assert contract.accepts(r#"[{"ok":true,"value":{"query":"hematoos-synthetic","scopes":["a0000000-0000-4000-8000-000000000001"],"limit":1}},{"ok":false,"error":{"code":403,"retryable":false}},{"ok":false,"error":{"code":400,"retryable":false}}]"#)
+    assert !contract.accepts(r#"[{"ok":true,"value":{"query":"hematoos-synthetic","scopes":["a0000000-0000-4000-8000-000000000001"],"limit":1}},{"ok":false,"error":{"code":400,"retryable":false}},{"ok":false,"error":{"code":403,"retryable":false}}]"#)
+    assert !contract.accepts("[]")
+    assert !contract.accepts("not JSON")
+}
+
+test "unexpected scope, retryability or extra output fails closed" {
+    assert !contract.accepts(r#"[{"ok":true,"value":{"query":"hematoos-synthetic","scopes":["b0000000-0000-4000-8000-000000000001"],"limit":1}},{"ok":false,"error":{"code":403,"retryable":false}},{"ok":false,"error":{"code":400,"retryable":false}}]"#)
+    assert !contract.accepts(r#"[{"ok":true,"value":{"query":"hematoos-synthetic","scopes":["a0000000-0000-4000-8000-000000000001"],"limit":1}},{"ok":false,"error":{"code":403,"retryable":true}},{"ok":false,"error":{"code":400,"retryable":false}}]"#)
+    assert !contract.accepts(r#"[{"ok":true,"value":{"query":"hematoos-synthetic","scopes":["a0000000-0000-4000-8000-000000000001"],"limit":1,"destination":"unexpected"}},{"ok":false,"error":{"code":403,"retryable":false}},{"ok":false,"error":{"code":400,"retryable":false}}]"#)
+}
