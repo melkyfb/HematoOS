@@ -25,7 +25,7 @@ mkdir "$scratch/workspace"
 cp -R ../../freestanding/{std,core} firmware "$scratch/workspace/"
 cp -R smoke "$scratch/workspace/gopsmoke"
 mkdir "$scratch/workspace/hemodesktop"
-cp ../../../../../components/hemodesktop/{surface,framebuffer,compositor,scene,window,window_render,pointer}.blood "$scratch/workspace/hemodesktop/"
+cp ../../../../../components/hemodesktop/{surface,framebuffer,compositor,scene,window,window_render,pointer,visibility}.blood "$scratch/workspace/hemodesktop/"
 printf '%s\n' 'Package { name: "hemodesktop" }' > "$scratch/workspace/hemodesktop/package.blood"
 printf '%s\n' 'Workspace { members: ["std", "core", "firmware", "hemodesktop", "gopsmoke"] }' > "$scratch/workspace/workspace.blood"
 (

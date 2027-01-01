@@ -1,0 +1,36 @@
+namespace hemodesktop.visibility
+
+/// Separate two-bit mask retains geometry and z-order when minimizing.
+/// Invalid transition returns 4; an active pointer gesture is never stolen.
+pub fn minimize(state: u64, mask: u64, id: u64) -> u64 {
+    if !hemodesktop.window.valid(state) || mask > 3 || id == 0 || id > 2 { return 4 }
+    if hemodesktop.window.held(state) { return mask }
+    let bit: u64 = if id == 1 { 1 } else { 2 }
+    mask & (bit ^ 3)
+}
+
+pub fn restore(state: u64, mask: u64, id: u64) -> u64 {
+    if !hemodesktop.window.valid(state) || mask > 3 || id == 0 || id > 2 { return 4 }
+    if hemodesktop.window.held(state) { return mask }
+    mask | id
+}
+
+pub fn focused(state: u64, mask: u64) -> u64 {
+    if !hemodesktop.window.valid(state) || mask > 3 { return 0 }
+    let id = hemodesktop.window.focus(state)
+    if id != 0 && (mask & id) != 0 { id } else { 0 }
+}
+
+@overflow(wrap)
+pub fn hit(state: u64, mask: u64, x: u64, y: u64) -> u64 {
+    if !hemodesktop.window.valid(state) || mask > 3 || x >= 64 || y >= 48 || mask == 0 { return 0 }
+    if mask == 3 { return hemodesktop.window.hit(state, x, y) }
+    let left = hemodesktop.window.left(state, mask)
+    let top = hemodesktop.window.top(state, mask)
+    if x >= left && x < left + 24 && y >= top && y < top + 16 { mask } else { 0 }
+}
+
+pub fn color(state: u64, mask: u64, x: u64, y: u64, format: u64) -> u64 {
+    if mask > 3 { return 18446744073709551615 }
+    hemodesktop.window_render.decorate(state, hit(state, mask, x, y), x, y, format)
+}

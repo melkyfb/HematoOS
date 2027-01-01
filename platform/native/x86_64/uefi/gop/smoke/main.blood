@@ -72,6 +72,12 @@ pub fn main() -> u8 {
            hemodesktop.window_render.color(drag, 26, 18, format) != hemodesktop.framebuffer.rgb(format, 160, 40, 70) ||
            hemodesktop.window_render.color(other, 26, 18, format) != hemodesktop.framebuffer.rgb(format, 40, 120, 160) ||
            hemodesktop.window_render.color(drag, 8, 6, format) != background { return 77 }
+        let hidden = hemodesktop.visibility.minimize(initial, 3, 2)
+        if hidden != 1 || hemodesktop.visibility.focused(initial, hidden) != 0 ||
+            hemodesktop.visibility.color(initial, hidden, 26, 14, format) != hemodesktop.framebuffer.rgb(format, 160, 40, 70) ||
+            hemodesktop.visibility.color(initial, hidden, 40, 16, format) != background { return 77 }
+        if !render_masked(initial, hidden, fb, width, height, pitch, length, format, limit) { return 77 }
+        if hemodesktop.visibility.restore(initial, hidden, 2) != 3 { return 77 }
         if !render_window(initial, fb, width, height, pitch, length, format, limit) { return 77 }
         if !render_window(drag, fb, width, height, pitch, length, format, limit) { return 77 }
         if !render_window(other, fb, width, height, pitch, length, format, limit) { return 77 }
@@ -84,12 +90,17 @@ pub fn main() -> u8 {
 /// so a move cannot leave stale pixels. Each physical write requires readback.
 @overflow(wrap)
 fn render_window(state: u64, fb: u64, width: u64, height: u64, pitch: u64, length: u64, format: u64, limit: u64) -> bool needs { firmware.Handoff } {
-    if !hemodesktop.window.valid(state) || width < 256 || height < 192 { return false }
+    render_masked(state, 3, fb, width, height, pitch, length, format, limit)
+}
+
+@overflow(wrap)
+fn render_masked(state: u64, mask: u64, fb: u64, width: u64, height: u64, pitch: u64, length: u64, format: u64, limit: u64) -> bool needs { firmware.Handoff } {
+    if !hemodesktop.window.valid(state) || mask > 3 || width < 256 || height < 192 { return false }
     loop (i: u64 = 0) {
         if i == 49152 { break true }
         let x = i % 256
         let y = i / 256
-        let pixel = hemodesktop.window_render.color(state, x / 4, y / 4, format)
+        let pixel = hemodesktop.visibility.color(state, mask, x / 4, y / 4, format)
         let address = hemodesktop.framebuffer.pixel_address(fb, width, height, pitch, length, format, limit, x, y)
         if pixel > 4294967295 || address == 0 || firmware.Handoff.gop_paint(address - fb, pixel) != 1 { return false }
         continue(i + 1)
