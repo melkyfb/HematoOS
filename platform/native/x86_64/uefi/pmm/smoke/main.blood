@@ -172,6 +172,36 @@ pub fn main() -> u8 {
             }
             continue(base, extent_index + 1)
         }
+        // Allocation uses the live table, not the discovery order hardcoded
+        // by the previous individual-frame smoke.
+        if firmware.Handoff.pool_base(8) != 0 || firmware.Handoff.pool_free(8) != 0 ||
+            pmmsmoke.runs.allocate(0, 1) != 0 || pmmsmoke.runs.allocate(65, 1) != 0 ||
+            pmmsmoke.runs.allocate(1, 3) != 0 { return 77 }
+        loop (i: u64 = 0) {
+            if i == 8 { break }
+            let start = pmmsmoke.runs.allocate(64, 64)
+            if start != firmware.Handoff.pool_base(i) || firmware.Handoff.pool_free(i) != 0 ||
+                firmware.Handoff.mark(start, i + 1000) != 1 { return 77 }
+            continue(i + 1)
+        }
+        if pmmsmoke.runs.allocate(1, 1) != 0 { return 77 }
+        let hole_start = firmware.Handoff.pool_base(2)
+        if pmmsmoke.runs.retire(hole_start + 4096, 64) || !pmmsmoke.runs.retire(hole_start, 64) ||
+            pmmsmoke.runs.retire(hole_start, 64) { return 77 }
+        let small = pmmsmoke.runs.allocate(16, 16)
+        let next = pmmsmoke.runs.allocate(16, 16)
+        if small != hole_start || next != hole_start + 65536 || firmware.Handoff.word(small) != 0 ||
+            firmware.Handoff.word(next) != 0 || pmmsmoke.runs.retire(hole_start + 65536, 32) ||
+            !pmmsmoke.runs.retire(small, 16) || !pmmsmoke.runs.retire(next, 16) { return 77 }
+        if pmmsmoke.runs.allocate(64, 64) != hole_start { return 77 }
+        loop (i: u64 = 0) {
+            if i == 8 { break }
+            let base = firmware.Handoff.pool_base(i)
+            let expected = if i == 2 { 0 } else { i + 1000 }
+            if firmware.Handoff.word(base) != expected || !pmmsmoke.runs.retire(base, 64) ||
+                firmware.Handoff.pool_free(i) != denied { return 77 }
+            continue(i + 1)
+        }
         85
     }
 }

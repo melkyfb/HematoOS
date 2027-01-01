@@ -1,0 +1,49 @@
+namespace pmmsmoke.runs
+
+/// Serialized first-fit across the live registered table. Zero means no
+/// fit; UINT64_MAX means a failed claim pinned at least one frame, so stop
+/// the fixture without retry. A live run belongs to the trusted caller.
+@overflow(wrap)
+pub fn allocate(count: u64, alignment: u64) -> u64 needs { firmware.Handoff } {
+    if count == 0 || count > 64 || alignment == 0 || alignment > 64 || !core.align.valid(alignment) { return 0 }
+    loop (index: u64 = 0) {
+        if index == 8 { return 0 }
+        let base = firmware.Handoff.pool_base(index)
+        if base == 0 { return 0 }
+        let token = core.extent.run(firmware.Handoff.pool_free(index), count, alignment)
+        if token == 0 { continue(index + 1) }
+        let first = token & (0 - token)
+        let start = core.frames.address(base, first)
+        if start == 0 { return 18446744073709551615 }
+        loop (offset: u64 = 0) {
+            if offset == count { break }
+            if firmware.Handoff.claim(start + offset * 4096) != 1 { return 18446744073709551615 }
+            continue(offset + 1)
+        }
+        return start
+    }
+}
+
+/// Retire a caller-owned exact run. Reject invalid extent, misalignment,
+/// crossing, or mixed ownership before the first scrub. A failed scrub
+/// is terminal to the caller, not a recoverable operation.
+@overflow(wrap)
+pub fn retire(start: u64, count: u64) -> bool needs { firmware.Handoff } {
+    if start == 0 || (start & 4095) != 0 || count == 0 || count > 64 { return false }
+    loop (index: u64 = 0) {
+        if index == 8 { return false }
+        let base = firmware.Handoff.pool_base(index)
+        if base == 0 { return false }
+        if start < base || start - base >= 262144 { continue(index + 1) }
+        let offset = (start - base) / 4096
+        if count > 64 - offset { return false }
+        let low = if count == 64 { 18446744073709551615 } else { (1 << count) - 1 }
+        let mask = low << offset
+        if !core.extent.release_allowed(18446744073709551615, firmware.Handoff.pool_free(index), mask) { return false }
+        loop (i: u64 = 0) {
+            if i == count { return true }
+            if firmware.Handoff.release(start + i * 4096) != 1 { return false }
+            continue(i + 1)
+        }
+    }
+}

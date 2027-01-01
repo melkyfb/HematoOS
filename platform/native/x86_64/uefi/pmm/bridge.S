@@ -159,6 +159,29 @@ register_new:
     mov $1, %eax
     ret
 
+# Scalar read-only query over the registered table. Zero means invalid base
+# or no free frames; callers query base first. Never publish an MMIO pointer.
+.globl hemo_efi_pool_base
+hemo_efi_pool_base:
+    cmpq $1, phase(%rip)
+    jne frame_bad
+    cmp pool_count(%rip), %rcx
+    jae frame_bad
+    lea pool_bases(%rip), %rax
+    mov (%rax,%rcx,8), %rax
+    ret
+
+.globl hemo_efi_pool_free
+hemo_efi_pool_free:
+    cmpq $1, phase(%rip)
+    jne frame_bad
+    cmp pool_count(%rip), %rcx
+    jae frame_bad
+    lea owned_masks(%rip), %rax
+    mov (%rax,%rcx,8), %rax
+    not %rax
+    ret
+
 # RCX page -> R10 address and R9 one-bit slot. No arbitrary pointers.
 .macro owned_slot bad
     cmpq $1, phase(%rip)
