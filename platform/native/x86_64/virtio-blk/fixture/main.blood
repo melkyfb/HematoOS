@@ -5,7 +5,8 @@ namespace virtiosmoke
 pub fn main() -> u8 {
     provide { x86.Ports, x86.Cpu, x86.Mmio } {
         let mode = x86.Ports.in8(233)
-        if mode >= 1 && mode <= 6 { return wal.run(mode) }
+        if mode >= 1 && mode <= 11 { return wal.run(mode) }
+        if mode >= 12 && mode <= 14 { return allocation.run(mode) }
         let b = block.read_fixture()
         if b == 0 { return 78 }
         let result = hemofs.indexblock.recover(x86.Mmio.read64(b), x86.Mmio.read64(b + 8),
