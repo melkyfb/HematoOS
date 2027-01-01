@@ -1,5 +1,5 @@
 # Experimental x64 UEFI application boundary. Microsoft x64 ABI.
-# Fixed LoaderData stack and separate allocated ELF LoaderCode and LoaderData pages.
+# Fixed LoaderData stack, separate ELF pages, and four owned page-table pages.
 # Only for disposable QEMU/OVMF guests; never install on a real EFI partition.
 .section .text
 .globl efi_main
@@ -186,6 +186,56 @@ efi_main:
     mov kernel_data_base(%rip), %rdi
     mov $8, %ecx
     rep movsb
+    # Allocate four page-table pages below the 128 MiB identity ceiling.
+    # AllocateMaxAddress=1, EfiLoaderData=2.
+    movq $134217727, tables_base(%rip)
+    mov 40(%r13), %rax
+    mov $1, %ecx
+    mov $2, %edx
+    mov $4, %r8d
+    lea tables_base(%rip), %r9
+    call *%rax
+    test %rax, %rax
+    jnz failed
+    mov tables_base(%rip), %rax
+    test %rax, %rax
+    jz failed
+    test $4095, %rax
+    jnz failed
+    cmp $134201344, %rax
+    ja failed
+    # Reject any stack/table overlap with the special 2 MiB region.
+    mov %rax, %rcx
+    mov stack_base(%rip), %rdx
+    cmp $134201344, %rdx
+    ja failed
+    .irp range,rcx,rdx
+        cmp $35651584, %\range
+        jae 1f
+        cmp $33538048, %\range
+        ja failed
+1:
+    .endr
+    # All PE code/data, including the live map and accessor code, must
+    # remain in the mapped identity window, outside the special region.
+    lea efi_main(%rip), %rax
+    lea image_end(%rip), %rdx
+    cmp %rax, %rdx
+    jbe failed
+    cmp $134217728, %rdx
+    ja failed
+    cmp $35651584, %rax
+    jae 2f
+    cmp $33554432, %rdx
+    ja failed
+2:  lea blood_entry(%rip), %rax
+    cmp $134217728, %rax
+    jae failed
+    cmp $33554432, %rax
+    jb 3f
+    cmp $35651584, %rax
+    jb failed
+3:
     mov $3, %ebx
 retry_map:
     movq $65536, map_bytes(%rip)
@@ -226,6 +276,58 @@ exited:
     add $16384, %rsp
     and $-16, %rsp
     sub $32, %rsp
+    # Refuse five-level paging/PCID; remove old global translations before
+    # loading the new, four-level supervisor-only root.
+    mov %cr4, %rax
+    test $0x21000, %rax
+    jnz failed
+    mov $0x80000000, %eax
+    cpuid
+    cmp $0x80000001, %eax
+    jb failed
+    mov $0x80000001, %eax
+    cpuid
+    test $0x100000, %edx
+    jz failed
+    mov $0xc0000080, %ecx
+    rdmsr
+    or $0x800, %eax
+    wrmsr
+    # Clear the four private tables before setting any present entry.
+    mov tables_base(%rip), %r8
+    mov %r8, %rdi
+    xor %eax, %eax
+    mov $2048, %ecx
+    rep stosq
+    lea 4096(%r8), %rax
+    or $3, %rax
+    mov %rax, (%r8)
+    lea 8192(%r8), %rax
+    or $3, %rax
+    mov %rax, 4096(%r8)
+    # Bootstrap identity map for 128 MiB with a split at 32 MiB.
+    lea 8192(%r8), %rdi
+    mov $131, %eax
+    mov $64, %ecx
+4:  stosq
+    add $2097152, %rax
+    loop 4b
+    lea 12288(%r8), %rax
+    or $3, %rax
+    mov %rax, 8320(%r8)             # PD index 16: no large-page alias
+    movq $33554433, 12288(%r8)      # ELF code: P, supervisor, read-only, executable
+    movabs $0x8000000002001003, %rax
+    mov %rax, 12296(%r8)            # ELF data: P, supervisor, RW, NX
+    # All other entries in that 2 MiB region remain unmapped.
+    mfence
+    mov %cr4, %rax
+    and $-129, %rax                 # clear PGE, flush stale global entries
+    mov %rax, %cr4
+    mov %cr0, %rax
+    or $65536, %rax                 # supervisor write protection
+    mov %rax, %cr0
+    mov %r8, %cr3
+    movq $1, paging_phase(%rip)
     call blood_entry
     cmp $85, %al
     jne failed
@@ -244,12 +346,82 @@ exited:
     outb %al, $0xe9
     mov $70, %al
     outb %al, $0xe9
-    mov $75, %al
+    mov $80, %al
     outb %al, $0xe9
 halt:
     cli
 1:  hlt
     jmp 1b
+
+.globl hemo_efi_tables_base
+hemo_efi_tables_base:
+    mov tables_base(%rip), %rax
+    ret
+
+# Fixed selectors; never expose a general physical read primitive.
+.globl hemo_efi_paging
+hemo_efi_paging:
+    cmp $8, %rcx
+    ja paging_bad
+    cmpq $1, paging_phase(%rip)
+    jne paging_not_ready
+    mov tables_base(%rip), %r8
+    test %rcx, %rcx
+    jz paging_ready
+    cmp $1, %rcx
+    je paging_cr3
+    cmp $2, %rcx
+    je paging_code
+    cmp $3, %rcx
+    je paging_data
+    cmp $4, %rcx
+    je paging_flags
+    cmp $5, %rcx
+    je paging_pd
+    cmp $6, %rcx
+    je paging_pml4
+    cmp $7, %rcx
+    je paging_pdpt
+    mov 12304(%r8), %rax           # first unmapped page after ELF
+    ret
+paging_ready:
+    mov $1, %eax
+    ret
+paging_cr3:
+    mov %cr3, %rax
+    ret
+paging_code:
+    mov 12288(%r8), %rax
+    ret
+paging_data:
+    mov 12296(%r8), %rax
+    ret
+paging_flags:
+    mov %cr0, %rax
+    shr $16, %rax
+    and $1, %eax
+    mov %eax, %r8d
+    mov $0xc0000080, %ecx
+    rdmsr
+    shr $10, %eax
+    and $2, %eax
+    or %r8d, %eax
+    ret
+paging_pd:
+    mov 8320(%r8), %rax
+    ret
+paging_pml4:
+    mov (%r8), %rax
+    ret
+paging_pdpt:
+    mov 4096(%r8), %rax
+    ret
+paging_bad:
+    mov $-1, %rax
+    ret
+paging_not_ready:
+    xor %eax, %eax
+    ret
 
 .globl hemo_efi_stack_base
 hemo_efi_stack_base:
@@ -346,3 +518,8 @@ map_buffer:
 .balign 8
 stack_base:
     .space 8
+tables_base:
+    .space 8
+paging_phase:
+    .space 8
+image_end:

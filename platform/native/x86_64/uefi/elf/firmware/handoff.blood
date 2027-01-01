@@ -4,6 +4,8 @@ namespace firmware
 /// No firmware pointer or general Boot Services API crosses this boundary.
 pub extern service Handoff {
     fn stack_base() -> u64 = "hemo_efi_stack_base"
+    fn tables_base() -> u64 = "hemo_efi_tables_base"
+    fn paging(selector: u64) -> u64 = "hemo_efi_paging"
     fn map_bytes() -> u64 = "hemo_efi_map_bytes"
     fn descriptor_stride() -> u64 = "hemo_efi_descriptor_stride"
     fn descriptor_version() -> u64 = "hemo_efi_descriptor_version"
