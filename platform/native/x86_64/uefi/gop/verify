@@ -20,7 +20,7 @@ mkdir "$scratch/workspace"
 cp -R ../../freestanding/{std,core} firmware "$scratch/workspace/"
 cp -R smoke "$scratch/workspace/gopsmoke"
 mkdir "$scratch/workspace/hemodesktop"
-cp ../../../../../components/hemodesktop/{surface,framebuffer,compositor,scene}.blood "$scratch/workspace/hemodesktop/"
+cp ../../../../../components/hemodesktop/{surface,framebuffer,compositor,scene,window,window_render,pointer}.blood "$scratch/workspace/hemodesktop/"
 printf '%s\n' 'Package { name: "hemodesktop" }' > "$scratch/workspace/hemodesktop/package.blood"
 printf '%s\n' 'Workspace { members: ["std", "core", "firmware", "hemodesktop", "gopsmoke"] }' > "$scratch/workspace/workspace.blood"
 (
@@ -38,7 +38,7 @@ llvm-dis "$scratch/live.bc" -o "$scratch/live.ll"
 # exact allowlist for the firmware metadata accessors.
 forbidden='^(@|module asm)|[[:space:]](asm|float|double|half|ptr|invoke|callbr|inttoptr|ptrtoint|alloca|load|store|atomicrmw|cmpxchg)\b|<[0-9]+ x |call .*%[^ (]+\('
 if grep -m 1 -E "$forbidden" "$scratch/live.ll" >&2; then exit 1; fi
-allowed='^declare (noundef )?i64 @hemo_efi_(map_bytes|descriptor_stride|descriptor_version)\(\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_(descriptor_word|gop_paint)\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_gop_word\(i64( noundef)?\)( #[0-9]+)?$'
+allowed='^declare (noundef )?i64 @hemo_efi_(map_bytes|descriptor_stride|descriptor_version)\(\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_(descriptor_word|gop_paint|ps2_write)\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_(gop_word|ps2_read|marker)\(i64( noundef)?\)( #[0-9]+)?$'
 if grep '^declare ' "$scratch/live.ll" | grep -vE "$allowed"; then
     echo 'Unexpected EFI dependency or signature' >&2
     exit 1
@@ -76,16 +76,5 @@ test -f "$code" && test -f "$vars"
 sha256sum "$code" "$vars"
 cp "$vars" "$scratch/vars.fd"
 qemu-system-x86_64 --version
-status=0
-timeout 45s qemu-system-x86_64 -machine q35 -accel tcg -m 128M -nodefaults \
-    -device VGA -display none -no-reboot -nic none -boot order=c \
-    -drive if=pflash,format=raw,readonly=on,file="$code" \
-    -drive if=pflash,format=raw,file="$scratch/vars.fd" \
-    -drive if=virtio,format=raw,readonly=on,file="fat:ro:$scratch/esp" \
-    -debugcon file:"$scratch/debug" || status=$?
-if [[ $status != 124 ]] || ! printf GOPS | cmp - "$scratch/debug"; then
-    echo "UEFI smoke failed: QEMU status $status; synthetic diagnostic bytes:" >&2
-    if [[ -f "$scratch/debug" ]]; then od -An -tx1 "$scratch/debug" >&2; fi
-    exit 1
-fi
-echo 'PASS: OVMF GOP pixel readback including 768 composited scene pixels after ExitBootServices'
+timeout 90s python3 exercise.py "$code" "$scratch/vars.fd" "$scratch/esp" "$scratch/debug" "$scratch"
+echo 'PASS: OVMF GOP actual PS/2 drag, focus, and screenshot pixel verification'

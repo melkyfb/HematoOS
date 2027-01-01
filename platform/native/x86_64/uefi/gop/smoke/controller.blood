@@ -1,0 +1,73 @@
+namespace gopsmoke.controller
+
+@overflow(wrap)
+fn input_ready() -> bool needs { firmware.Handoff } {
+    loop (i: u64 = 0) {
+        if i == 1000000 { return false }
+        if (firmware.Handoff.ps2_read(0) & 2) == 0 { return true }
+        continue(i + 1)
+    }
+}
+
+fn command(value: u8) -> bool needs { firmware.Handoff } {
+    if !input_ready() { return false }
+    firmware.Handoff.ps2_write(0, value.to_u64()) == 1
+}
+fn data(value: u8) -> bool needs { firmware.Handoff } {
+    if !input_ready() { return false }
+    firmware.Handoff.ps2_write(1, value.to_u64()) == 1
+}
+
+/// Return a byte from the selected controller source; 256 means timeout.
+@overflow(wrap)
+fn receive(aux: bool) -> u64 needs { firmware.Handoff } {
+    loop (i: u64 = 0) {
+        if i == 100000000 { return 256 }
+        let status = firmware.Handoff.ps2_read(0)
+        if (status & 1) != 0 {
+            let value = firmware.Handoff.ps2_read(1)
+            if (status & 192) == 0 && ((status & 32) != 0) == aux { return value }
+        }
+        continue(i + 1)
+    }
+}
+
+fn mouse_command(value: u8) -> bool needs { firmware.Handoff } {
+    command(212) && data(value) && receive(true) == 250
+}
+
+/// Dedicated post-exit OVMF/QEMU polling fixture. Disable keyboard during setup and both IRQs;
+/// no shared controller or interrupt handler may consume bytes concurrently.
+@overflow(wrap)
+pub fn init() -> bool needs { firmware.Handoff } {
+    if !command(173) || !command(167) { return false }
+    loop (i: u64 = 0) {
+        if (firmware.Handoff.ps2_read(0) & 1) == 0 { break }
+        if i == 32 { return false }
+        firmware.Handoff.ps2_read(1)
+        continue(i + 1)
+    }
+    if !command(32) { return false }
+    let config = receive(false)
+    if config > 255 || !command(96) || !data(((config & 220) | 80).to_u8()) || !command(168) { return false }
+    mouse_command(246) && mouse_command(244) && command(174)
+}
+
+/// After setup, keep both sources enabled. Bit 8 identifies auxiliary bytes.
+/// Keyboard and mouse bytes are never discarded merely for their source.
+@overflow(wrap)
+pub fn next_byte() -> u64 needs { firmware.Handoff } {
+    loop (i: u64 = 0) {
+        if i == 100000000 { return 512 }
+        let status = firmware.Handoff.ps2_read(0)
+        if (status & 1) != 0 {
+            let value = firmware.Handoff.ps2_read(1)
+            if (status & 192) == 0 {
+                return value | (if (status & 32) != 0 { 256 } else { 0 })
+            }
+            // No attempt to reinterpret a damaged partial packet.
+            return 512
+        }
+        continue(i + 1)
+    }
+}

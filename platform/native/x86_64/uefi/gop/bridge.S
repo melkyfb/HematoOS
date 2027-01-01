@@ -237,6 +237,77 @@ paint_bad:
     xor %eax, %eax
     ret
 
+# Narrow, phase-gated i8042 access for the isolated QEMU fixture.
+# Selector 0 = status/command (0x64), 1 = data (0x60).
+.globl hemo_efi_ps2_read
+hemo_efi_ps2_read:
+    cmpq $1, gop_meta+48(%rip)
+    jne ps2_read_bad
+    xor %eax, %eax
+    cmp $0, %rcx
+    je ps2_status
+    cmp $1, %rcx
+    jne ps2_read_bad
+    inb $0x60, %al
+    ret
+ps2_status:
+    inb $0x64, %al
+    ret
+ps2_read_bad:
+    mov $256, %eax
+    ret
+
+.globl hemo_efi_ps2_write
+hemo_efi_ps2_write:
+    cmpq $1, gop_meta+48(%rip)
+    jne paint_bad
+    cmp $255, %rdx
+    ja paint_bad
+    inb $0x64, %al
+    test $2, %al
+    jnz paint_bad
+    mov %dl, %al
+    cmp $0, %rcx
+    je ps2_command
+    cmp $1, %rcx
+    jne paint_bad
+    outb %al, $0x60
+    jmp ps2_written
+ps2_command:
+    # Controller setup allowlist. No reset or arbitrary port operations.
+    cmp $0xad, %al
+    je ps2_command_ok
+    cmp $0xa7, %al
+    je ps2_command_ok
+    cmp $0x20, %al
+    je ps2_command_ok
+    cmp $0x60, %al
+    je ps2_command_ok
+    cmp $0xa8, %al
+    je ps2_command_ok
+    cmp $0xd4, %al
+    je ps2_command_ok
+    cmp $0xae, %al
+    jne paint_bad
+ps2_command_ok:
+    outb %al, $0x64
+ps2_written:
+    mov $1, %eax
+    ret
+
+.globl hemo_efi_marker
+hemo_efi_marker:
+    cmpq $1, gop_meta+48(%rip)
+    jne paint_bad
+    cmp $65, %rcx
+    jb paint_bad
+    cmp $90, %rcx
+    ja paint_bad
+    mov %cl, %al
+    outb %al, $0xe9
+    mov $1, %eax
+    ret
+
 .section .data
 .balign 8
 gop_guid:
