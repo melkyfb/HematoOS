@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Compile the pinned fork and run the two native suites using private QEMU images.
+set -euo pipefail
+cd "$(dirname "$0")"
+: "${BLOOD_SOURCE:?set BLOOD_SOURCE to a clean checkout of melkyfb/blood}"
+source_dir=$(cd "$BLOOD_SOURCE" && pwd)
+pin=$(cat blood.rev)
+[[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+if [[ $(git -C "$source_dir" rev-parse HEAD) != "$pin" ]] ||
+   [[ -n $(git -C "$source_dir" status --porcelain --untracked-files=normal) ]]; then
+    echo "Expected clean Blood checkout at $pin" >&2
+    exit 1
+fi
+unset BLOOD_TOOLCHAIN BLOOD_DB BLOOD_STD_STORE BLOOD_FS_USER BLOOD_FS_LD_SCRIPT
+export BLOOD_JOBS=${BLOOD_JOBS:-2}
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+export BLOOD_FS_COMPILER="$scratch/blood-fs"
+echo "Blood source $pin"
+blood --version
+llvm-link --version
+qemu-system-x86_64 --version
+(cd "$source_dir"; blood build --dev blood.drive.main -o "$BLOOD_FS_COMPILER")
+sha256sum "$BLOOD_FS_COMPILER"
+export BLOOD_STD_STORE=0 PATH="$PWD/tools/freestanding:$PATH"
+tools/freestanding/boot-test
+tools/freestanding/hardware-test

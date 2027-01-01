@@ -1,5 +1,9 @@
 # 07 — HemoKernel, boot, toolchain, and hardware
 
+## Native experiment
+
+The [pinned fork and QEMU tests](../platform/native/x86_64/README.md) cover a limited ELF64 and legacy BIOS path. UEFI, PE32+, the full G0 ABI matrix and hardware validation remain open. The following requirements describe the proposed platform.
+
 ## Mandatory feasibility gate
 
 Blood 0.0.28 supports hosted compilation and freestanding WebAssembly; the target documentation consulted does not list UEFI or x86_64-unknown-none. Upstream issue #8832 proposes improvements for freestanding/real-time systems, ABI, volatile memory, and code generation control. It was in the backlog when consulted on 2026-12-31. Describe this as a **blocker**, not delivered functionality.

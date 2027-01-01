@@ -1,12 +1,9 @@
-# Blood Freestanding Core and x86-64
+# Native prototype reference
 
-This workspace builds a small kernel without the hosted standard library.
-Use the [fork toolchain](../docs/freestanding/BASELINE.md) on x86-64 Linux.
-Run these commands from the repository root with Clang and LLVM on PATH.
+Run commands from platform/native/x86_64 after following the [pinned build](../README.md).
+The paths in this reference are relative to that directory.
 
 ```sh
-blood build --dev blood.drive.main -o "$PWD/.git/blood-fs"
-export BLOOD_FS_COMPILER="$PWD/.git/blood-fs"
 export PATH="$PWD/tools/freestanding:$PATH"
 export BLOOD_STD_STORE=0
 (cd freestanding/demo && "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o ../../demo.elf)
@@ -366,7 +363,7 @@ and both workers restored the boot address space. Additional CPUs park.
 Dispatched processes are preemptible. The sequential tests run with IF clear. Kernel timer preemption is
 tested independently.
 
-From the repository root with the fork compiler and linker on PATH:
+From the prototype root with the fork compiler and linker on PATH:
 
 ```sh
 (cd freestanding/program && BLOOD_FS_USER=1 "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o ../../program.elf)
@@ -475,13 +472,13 @@ and reads the VGA framebuffer to check the edited text.
 
 ## Interactive Blood shell
 
-From the repository root, use the freestanding compiler and linker setup
+From the prototype root, use the freestanding compiler and linker setup
 above. Use fresh output paths for the boot disk and the writable data disk.
 
 ```sh
 export PATH="$PWD/tools/freestanding:$PATH"
-(cd freestanding/shell && blood build --offline --target freestanding-x64 -o ../../shell.elf)
-(cd freestanding/hello && BLOOD_FS_USER=1 blood build --offline --target freestanding-x64 -o ../../hello.elf)
+(cd freestanding/shell && "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o ../../shell.elf)
+(cd freestanding/hello && BLOOD_FS_USER=1 "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o ../../hello.elf)
 disk shell.elf shell.img
 volume shell-data.img --program hello.elf
 qemu-system-x86_64 -m 64M -boot c -nic none \
@@ -506,8 +503,7 @@ writes dirty files back on process exit. Directory changes belong to the
 shell. The hello fixture demonstrates this by replacing the first byte of
 NOTE.TXT with H. Use disposable images. Writes are not journaled.
 
-The supported root has 16 short entries. Text files occupy one 512-byte
-sector, with uppercase alphanumeric base names of one to eight characters.
+The supported root has 16 short entries. Text files occupy up to eight 512-byte sectors, with uppercase alphanumeric base names of one to eight characters.
 Cluster allocation checks both FATs, preserves reserved bits and updates
 both FSInfo copies. NOTE.TXT is reserved for the boot test.
 
@@ -525,11 +521,24 @@ still default to NOTE.TXT. Use `run answer` to launch ANSWER.ELF.
 Pass additional executables to the volume tool with repeated
 `--elf NAME=path.elf` arguments. The shell test installs both samples.
 
+### Diagnostic shell extensions
+
+The imported shell is an early HemoShell compatibility experiment.
+Use `mkdir docs`, `cd docs`, `put todo persist`, `cat todo` and `cd ..`
+to exercise one level of FAT32 subdirectories. The shell accepts a
+single line per put. The underlying text API allows 4096 bytes, except
+for the reserved 512-byte NOTE.TXT. Use short names on test images only.
+
+The in-progress `bg answer`, `jobs` and `wait` commands exercise one
+peer context. The scheduler dispatches it during input polling. A long
+running program can block input. Use `wait` before other disk operations.
+These commands do not establish preemption in the interactive shell.
+
 ### Foreground process manager
 
 Without an embedded program the BIOS loader can stage a kernel of up to
 49152 bytes. The shell uses the remaining low memory for a VFS cache
-(0x30000 through 0x33fff) and two user RX snapshots at 0x35000 and
+(nodes at 0x30000 and data at 0x100000 through 0x10ffff) and two user RX snapshots at 0x35000 and
 0x36000. A pending process owns its page tables, stack, writable data and
 code snapshot. A later ELF load cannot change its entry page.
 
