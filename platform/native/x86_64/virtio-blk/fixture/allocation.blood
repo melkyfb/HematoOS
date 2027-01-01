@@ -11,7 +11,9 @@ fn tail_zero(address: u64, start: u64) -> bool needs { x86.Mmio } {
     }
 }
 
+@overflow(wrap)
 fn valid(address: u64) -> bool needs { x86.Mmio } {
+    if address != 166400 && address != 166912 { return false }
     let generation = x86.Mmio.read64(address + 8)
     let bitmap = x86.Mmio.read64(address + 16)
     x86.Mmio.read64(address) == 99 && generation != 0 && bitmap <= 255 &&
@@ -68,7 +70,8 @@ pub fn run(mode: u8) -> u8 needs { x86.Ports, x86.Cpu, x86.Mmio } {
         if bitmap == 1 { return 66 }
         if bitmap == 3 { return 67 }
         if bitmap == 2 { return 68 }
-        return 70
+        if bitmap == 255 { return 88 }
+        return 89
     }
     if generation == 18446744073709551615 { return 70 }
     let candidates = if mode == 13 { bitmap ^ 255 } else { bitmap }

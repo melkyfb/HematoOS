@@ -14,3 +14,9 @@ checks exact images and refusal of corrupt metadata. This adds a private
 allocation proof, not a stable disk ABI, production free-space tree, authenticated
 metadata, general VFS integration or sector tear recovery. Allocation and index
 transactions remain separate; cross-metadata atomicity is future work.
+
+The freestanding checksum reader uses explicitly bounded fixed metadata
+addresses and wrapping arithmetic only after validating the address. This
+keeps checked-arithmetic runtime dependencies outside the scalar fixture.
+The regression matrix includes complete exhaustion, still-unowned staged
+bytes, data corruption, duplicate generations and reuse after release.
