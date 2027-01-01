@@ -1,5 +1,5 @@
 # Experimental x64 UEFI application boundary. Microsoft x64 ABI.
-# No application code, allocation or device I/O beyond a diagnostic byte port.
+# Only one fixed-size LoaderData allocation and a diagnostic byte port.
 # Only for disposable QEMU/OVMF guests; never install on a real EFI partition.
 .section .text
 .globl efi_main
@@ -34,6 +34,33 @@ efi_main:
     jz failed
     test %r15, %r15
     jz failed
+    # Reserve the post-exit stack before obtaining the final map.
+    # AllocatePages(AllocateAnyPages, EfiLoaderData, 4, &stack_base).
+    mov 40(%r13), %rax
+    test %rax, %rax
+    jz failed
+    xor %ecx, %ecx
+    mov $2, %edx
+    mov $4, %r8d
+    lea stack_base(%rip), %r9
+    call *%rax
+    test %rax, %rax
+    jnz failed
+    mov stack_base(%rip), %rdi
+    test %rdi, %rdi
+    jz failed
+    test $4095, %rdi
+    jnz failed
+    movabs $4503599627354112, %rax
+    cmp %rax, %rdi
+    ja failed
+    # Clear all four owned pages before publishing the map.
+    xor %eax, %eax
+    mov $2048, %ecx
+    rep stosq
+    mov stack_base(%rip), %rax
+    movabs $0x48454d4f5354414b, %rcx
+    mov %rcx, (%rax)                  # diagnostic canary, not a guard page
     mov $3, %ebx
 retry_map:
     movq $65536, map_bytes(%rip)
@@ -70,12 +97,18 @@ exited:
     # No firmware call is allowed here. Use a private loader-owned stack.
     cli
     cld
-    lea post_stack_end(%rip), %rsp
+    mov stack_base(%rip), %rsp
+    add $16384, %rsp
     and $-16, %rsp
     sub $32, %rsp
     call blood_entry
     cmp $85, %al
     jne failed
+    mov stack_base(%rip), %rax
+    movabs $0x48454d4f5354414b, %rcx
+    cmp %rcx, (%rax)
+    jne failed
+    mov $85, %al
     outb %al, $0xe9
     mov $69, %al
     outb %al, $0xe9
@@ -88,6 +121,10 @@ halt:
 1:  hlt
     jmp 1b
 
+.globl hemo_efi_stack_base
+hemo_efi_stack_base:
+    mov stack_base(%rip), %rax
+    ret
 .globl hemo_efi_map_bytes
 hemo_efi_map_bytes:
     mov map_bytes(%rip), %rax
@@ -165,7 +202,6 @@ descriptor_version:
 .balign 16
 map_buffer:
     .space 65536
-.balign 16
-post_stack:
-    .space 16384
-post_stack_end:
+.balign 8
+stack_base:
+    .space 8
