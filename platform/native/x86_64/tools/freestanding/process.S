@@ -98,45 +98,13 @@ process_call:
     jmp process_return
 1:  cmp $1, %rax
     je process_exit
-    cmp $2, %rax
-    je send_word
-    cmp $3, %rax
-    je receive_word
+    # Reserved legacy word IPC numbers 2 and 3 fall through to ENOSYS.
     test %rax, %rax
     jne unknown_call
     mov %gs:56, %rax
     jmp process_return
-# One nonzero byte per inbox. The two slots are paired for this batch.
-send_word:
-    test %rdi, %rdi
-    jz invalid_word
-    cmp $255, %rdi
-    ja invalid_word
-    mov %gs:56, %r11
-    and $1, %r11
-    xor $1, %r11
-    shl $5, %r11
-    mov 0x23008(%r11), %rax
-    dec %rax
-    cmp $1, %rax
-    ja missing_peer
-    xor %eax, %eax
-    lock cmpxchgq %rdi, 0x23018(%r11)
-    je process_return
-    mov $-11, %rax
-    jmp process_return
-receive_word:
-    mov %gs:56, %r11
-    and $1, %r11
-    shl $5, %r11
-    xor %eax, %eax
-    xchgq %rax, 0x23018(%r11)
-    jmp process_return
 invalid_word:
     mov $-22, %rax
-    jmp process_return
-missing_peer:
-    mov $-3, %rax
     jmp process_return
 current_cpu:
     mov %gs:112, %rax
