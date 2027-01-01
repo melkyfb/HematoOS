@@ -35,7 +35,10 @@ for mode in 235 236 237 238 239 240 241 248 249; do
         238) fault='mov 0x403000, %rax' ;;
         239) fault='mov 0x200000, %rax' ;;
         240) fault='movb $0, 0x400000' ;;
-        241) fault='movb $0xc3, 0x401000; mov $0x401000, %rax; call *%rax' ;;
+        241) fault='movb $0xc3, 0x407000; mov $0x407000, %rax; jmp *%rax' ;;
+        248) fault='mov $0x407000, %rsp; push %rax' ;;
+        249) fault='mov 0x408000, %rax' ;;
+        *) echo "Unexpected fault fixture: $mode" >&2; exit 1 ;;
     esac
     cat > "$tmp/fault-$mode.S" <<ASM
 .section .text.entry,"ax"
