@@ -20,6 +20,48 @@ fn discover() -> u64 needs { x86.Ports } {
     }
 }
 
+/// Walk BAR slots from the beginning: a 64-bit BAR consumes two slots.
+/// A capability cannot name its high dword or an I/O/reserved BAR.
+@overflow(wrap)
+fn memory_bar(base: u64, target: u64) -> bool needs { x86.Ports } {
+    if target > 5 { return false }
+    loop (slot: u64 = 0) {
+        if slot > target { return false }
+        let value = config_read(base, 16 + slot * 4)
+        if (value & 1) != 0 {
+            if slot == target { return false }
+            continue(slot + 1)
+        }
+        let kind = value & 6
+        if kind == 4 {
+            if slot == 5 { return false }
+            if slot == target { return true }
+            continue(slot + 2)
+        }
+        if slot == target { return kind == 0 }
+        if kind != 0 { return false }
+        continue(slot + 1)
+    }
+}
+
+/// All previous descriptors have already passed the primary traversal.
+/// Never allow two required regions to alias in the same BAR.
+@overflow(wrap)
+fn disjoint(base: u64, first: u64, current: u64, bar: u64, offset: u64, length: u64) -> bool needs { x86.Ports } {
+    loop (pos: u64 = first, count: u64 = 0) {
+        if pos == current { return true }
+        if count == 48 || pos < 64 || pos > 252 || (pos & 3) != 0 { return false }
+        let header = config_read(base, pos)
+        let kind = header >> 24
+        if (header & 255) == 9 && kind >= 1 && kind <= 4 && (config_read(base, pos + 4) & 255) == bar {
+            let other = config_read(base, pos + 8)
+            let size = config_read(base, pos + 12)
+            if offset < other + size && other < offset + length { return false }
+        }
+        continue((header >> 8) & 255, count + 1)
+    }
+}
+
 /// Verify the four modern VirtIO PCI transport capability kinds before
 /// attempting any future MMIO. Inspect only configuration-space fields;
 /// resource aperture sizing and DMA policy are deliberately still absent.
@@ -45,9 +87,9 @@ fn capabilities(base: u64) -> bool needs { x86.Ports } {
         let offset = config_read(base, pos + 8)
         let length = config_read(base, pos + 12)
         if bar > 5 || length == 0 || offset + length > 4294967296 { return false }
-        if (config_read(base, 16 + bar * 4) & 1) != 0 { return false }
-        if kind == 1 && length < 56 { return false }
-        if kind == 2 && (bytes < 20 || length < 2) { return false }
+        if !memory_bar(base, bar) || !disjoint(base, first, pos, bar, offset, length) { return false }
+        if kind == 1 && (length < 56 || (offset & 3) != 0) { return false }
+        if kind == 2 && (bytes < 20 || length < 2 || (offset & 1) != 0) { return false }
         if kind == 4 && length < 16 { return false }
         continue(following, seen | mask, kinds | bit)
     }
