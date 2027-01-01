@@ -40,3 +40,9 @@ RUNNING snapshot, then advances a synthetic trusted fence and records UNKNOWN
 on restart. Old workers and replayed requests cannot dispatch. SQLite and the
 Python transport are verification scaffolding, not a native dependency or
 production broker. No real approval, connector, worker or effect occurs.
+
+## Controlled local effect fixture
+
+The validated synthetic Milo DTO can create only PENDING. A separate trusted approval binds the fixed action and content digest; the Blood supervisor transitions to READY and then RUNNING under the current lease and fencing generation. A hosted deterministic broker creates one fixed synthetic draft in a private temporary directory using exclusive, non-following file creation, fsyncs file and directory, independently verifies exact content, then requests VERIFYING and SUCCEEDED through Blood receipt policy. The matrix tests missing/stale approval, changed action, stale lease, missing/mismatched receipt, repeat dispatch, symlink denial, and restart before or after the real local effect. In-flight tasks become UNKNOWN after fencing and never automatically repeat.
+
+Python/SQLite implements the disposable host test persistence and file boundary; policy is Blood. No model output becomes a command or pathname. The real pinned Milo CLI remains opt-in, and no actual personal data, external service, general tool execution or distributed-worker fencing is claimed.
