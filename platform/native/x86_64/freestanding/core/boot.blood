@@ -52,3 +52,16 @@ pub fn disjoint(a: u64, a_size: u64, b: u64, b_size: u64) -> bool {
     if a_size == 0 || b_size == 0 || a_size > 18446744073709551615 - a || b_size > 18446744073709551615 - b { return false }
     a + a_size <= b || b + b_size <= a
 }
+
+/// Validate the scalar portion of a UEFI v1 descriptor. Unknown types may be
+/// recorded as reserved by a future consumer; they are never reclaimable here.
+pub fn descriptor_valid(kind: u64, base: u64, pages: u64, limit: u64) -> bool {
+    kind <= 4294967295 && page_end(base, pages, limit) != 0
+}
+
+/// Conservative candidate classification only. EfiConventionalMemory is
+/// type 7; EFI_MEMORY_RUNTIME vetoes reuse. A real PMM must still validate
+/// CPU physical width, overlaps, and all loader/kernel/reserved extents.
+pub fn conventional_candidate(kind: u64, base: u64, pages: u64, attributes: u64, limit: u64) -> bool {
+    kind == 7 && (attributes & 9223372036854775808) == 0 && descriptor_valid(kind, base, pages, limit)
+}

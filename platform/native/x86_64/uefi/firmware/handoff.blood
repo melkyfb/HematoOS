@@ -6,4 +6,7 @@ pub extern service Handoff {
     fn map_bytes() -> u64 = "hemo_efi_map_bytes"
     fn descriptor_stride() -> u64 = "hemo_efi_descriptor_stride"
     fn descriptor_version() -> u64 = "hemo_efi_descriptor_version"
+    // Selectors: 0 type, 1 physical start, 2 pages, 3 attributes.
+    // Invalid descriptor/selector returns UINT64_MAX.
+    fn descriptor_word(index: u64, field: u64) -> u64 = "hemo_efi_descriptor_word"
 }

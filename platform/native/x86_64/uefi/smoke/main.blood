@@ -1,13 +1,32 @@
 namespace efismoke
 
-/// The real firmware returns these values at runtime. The exact same Blood
-/// entry is called before and after ExitBootServices by the smoke bridge.
+/// Inspect real firmware descriptors before and after ExitBootServices.
+/// Count conventional candidates but do not claim, map or reclaim RAM.
+/// 2^52 is a conservative representational ceiling, not a CPUID result.
+@overflow(wrap)
 pub fn main() -> u8 {
     provide { firmware.Handoff } {
         let bytes = firmware.Handoff.map_bytes()
         let stride = firmware.Handoff.descriptor_stride()
         let version = firmware.Handoff.descriptor_version()
-        if bytes > 65536 || core.boot.descriptor_count(bytes, stride, version) == 0 { return 77 }
+        let count = core.boot.descriptor_count(bytes, stride, version)
+        if bytes > 65536 || count == 0 { return 77 }
+        let limit: u64 = 4503599627370496
+        let candidate = loop (i: u64 = 0, found: bool = false) {
+            if i == count { break found }
+            let kind = firmware.Handoff.descriptor_word(i, 0)
+            let base = firmware.Handoff.descriptor_word(i, 1)
+            let pages = firmware.Handoff.descriptor_word(i, 2)
+            let attrs = firmware.Handoff.descriptor_word(i, 3)
+            if !core.boot.descriptor_valid(kind, base, pages, limit) { return 77 }
+            let usable = core.boot.conventional_candidate(kind, base, pages, attrs, limit)
+            continue(i + 1, found || usable)
+        }
+        if !candidate { return 77 }
+        // Negative checks prove the accessor refuses the first invalid record
+        // and refuses a field outside its four-entry allowlist.
+        if firmware.Handoff.descriptor_word(count, 0) != 18446744073709551615 { return 77 }
+        if firmware.Handoff.descriptor_word(0, 4) != 18446744073709551615 { return 77 }
         85
     }
 }

@@ -117,3 +117,17 @@ test "boot ELF load ranges reject write-execute and malformed entry points" {
     assert !boot.disjoint(4096, 4097, 8192, 4096)
     assert !boot.disjoint(18446744073709547520, 4096, 0, 4096)
 }
+
+test "UEFI descriptor ranges and conventional candidates fail closed" {
+    assert boot.descriptor_valid(7, 4096, 2, 16384)
+    assert boot.conventional_candidate(7, 4096, 2, 8, 16384)
+    assert !boot.conventional_candidate(7, 4096, 2, 9223372036854775816, 16384)
+    assert !boot.conventional_candidate(6, 4096, 2, 8, 16384)
+    assert !boot.conventional_candidate(4294967295, 4096, 2, 8, 16384)
+    assert boot.descriptor_valid(4294967295, 4096, 2, 16384)
+    assert !boot.descriptor_valid(4294967296, 4096, 2, 16384)
+    assert !boot.descriptor_valid(7, 4097, 2, 16384)
+    assert !boot.descriptor_valid(7, 4096, 0, 16384)
+    assert !boot.descriptor_valid(7, 4096, 4, 16384)
+    assert !boot.descriptor_valid(7, 18446744073709547520, 1, 18446744073709551615)
+}
