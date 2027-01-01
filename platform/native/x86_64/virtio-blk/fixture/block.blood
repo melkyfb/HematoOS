@@ -1,7 +1,8 @@
 namespace virtiosmoke.block
 
 /// Fixed transitional QEMU device and a private identity-mapped split ring.
-/// This fixture only negotiates read-only media and issues one IN request.
+/// The bounded legacy queue is reset between requests. Only the private
+/// three-sector journal fixture may request OUT or FLUSH.
 @overflow(wrap)
 fn descriptor(index: u64, address: u64, bytes: u32, flags: u16, next: u16) needs { x86.Mmio } {
     let slot = 3145728 + index * 16
@@ -12,28 +13,40 @@ fn descriptor(index: u64, address: u64, bytes: u32, flags: u16, next: u16) needs
 }
 
 @overflow(wrap)
-pub fn read_fixture() -> u64 needs { x86.Ports, x86.Cpu, x86.Mmio } {
+fn request(operation: u64, sector: u64, buffer: u64, writable: bool) -> bool needs { x86.Ports, x86.Cpu, x86.Mmio } {
+    if operation != 0 && operation != 1 && operation != 4 { return false }
+    if !writable && (operation != 0 || sector != 0 || buffer != 0) { return false }
+    if writable && (sector > 2 || (operation == 1 && sector == 0)) { return false }
+    if writable && operation != 4 && buffer != 163840 && buffer != 164352 && buffer != 164864 { return false }
+    if writable && !x86.e820.usable(163840, 1536) { return false }
     x86.Ports.out32(3320, 2147491840)
-    if x86.Ports.in32(3324) != 268507892 { return 0 }
+    if x86.Ports.in32(3324) != 268507892 { return false }
     x86.Ports.out32(3320, 2147491856)
     let bar = x86.Ports.in32(3324)
-    if (bar & 1) == 0 || bar > 65500 { return 0 }
+    if (bar & 1) == 0 || bar > 65500 { return false }
     let io = (bar & 4294967292).to_u16()
-    if io < 256 || !x86.e820.usable(3145728, 16384) { return 0 }
+    if io < 256 || !x86.e820.usable(3145728, 16384) { return false }
     x86.Ports.out32(3320, 2147491844)
     let cmd = x86.Ports.in16(3324)
     x86.Ports.out16(3324, cmd | 5)
-    if (x86.Ports.in16(3324) & 5) != 5 { return 0 }
+    if (x86.Ports.in16(3324) & 5) != 5 { return false }
     x86.Ports.out8(io + 18, 0)
-    if x86.Ports.in8(io + 18) != 0 { return 0 }
+    if x86.Ports.in8(io + 18) != 0 { return false }
     x86.Ports.out8(io + 18, 1)
     x86.Ports.out8(io + 18, 3)
-    if (x86.Ports.in32(io) & 32) == 0 { return 0 }
-    x86.Ports.out32(io + 4, 32)
+    let features = x86.Ports.in32(io)
+    if writable {
+        // Refuse read-only devices and devices lacking FLUSH.
+        if (features & 32) != 0 || (features & 512) == 0 { return false }
+        x86.Ports.out32(io + 4, 512)
+    } else {
+        if (features & 32) == 0 { return false }
+        x86.Ports.out32(io + 4, 32)
+    }
     x86.Ports.out16(io + 14, 0)
     let n = x86.Ports.in16(io + 12).to_u64()
-    if n < 8 || n > 256 || (n & (n - 1)) != 0 || x86.Ports.in32(io + 8) != 0 { return 0 }
-    if x86.Ports.in32(io + 20) < 1 || x86.Ports.in32(io + 24) != 0 { return 0 }
+    if n < 8 || n > 256 || (n & (n - 1)) != 0 || x86.Ports.in32(io + 8) != 0 { return false }
+    if x86.Ports.in32(io + 20).to_u64() <= sector || x86.Ports.in32(io + 24) != 0 { return false }
     loop (offset: u64 = 0) {
         if offset == 16384 { break }
         x86.Mmio.write64(3145728 + offset, 0)
@@ -41,17 +54,38 @@ pub fn read_fixture() -> u64 needs { x86.Ports, x86.Cpu, x86.Mmio } {
     }
     let avail = 3145728 + 16 * n
     let used = (avail + 6 + 2 * n + 4095) & 18446744073709547520
-    descriptor(0, 3158016, 16, 1, 1)
-    descriptor(1, 3158528, 512, 3, 2)
+    x86.Mmio.write32(3158016, operation.to_u32())
+    x86.Mmio.write64(3158024, sector)
+    if operation == 4 {
+        // FLUSH has only the header and device-writable status byte.
+        descriptor(0, 3158016, 16, 1, 2)
+    } else {
+        descriptor(0, 3158016, 16, 1, 1)
+        let flags: u16 = if operation == 0 { 3 } else { 1 }
+        descriptor(1, 3158528, 512, flags, 2)
+        if operation == 1 {
+            loop (offset: u64 = 0) {
+                if offset == 512 { break }
+                x86.Mmio.write64(3158528 + offset, x86.Mmio.read64(buffer + offset))
+                continue(offset + 8)
+            }
+        }
+    }
     descriptor(2, 3159040, 1, 2, 0)
     x86.Mmio.write8(3159040, 255)
     x86.Mmio.write16(avail, 1)
     x86.Mmio.write16(avail + 4, 0)
     x86.Cpu.mfence()
     x86.Ports.out32(io + 8, 768)
-    if x86.Ports.in32(io + 8) != 768 { return 0 }
+    if x86.Ports.in32(io + 8) != 768 {
+        x86.Ports.out8(io + 18, 0)
+        return false
+    }
     x86.Ports.out8(io + 18, 7)
-    if (x86.Ports.in8(io + 18) & 7) != 7 { return 0 }
+    if (x86.Ports.in8(io + 18) & 7) != 7 {
+        x86.Ports.out8(io + 18, 0)
+        return false
+    }
     x86.Mmio.write16(avail + 2, 1)
     x86.Cpu.mfence()
     x86.Ports.out16(io + 16, 0)
@@ -63,9 +97,32 @@ pub fn read_fixture() -> u64 needs { x86.Ports, x86.Cpu, x86.Mmio } {
         continue(i + 1)
     }
     x86.Cpu.mfence()
+    let used_length: u32 = if operation == 0 { 513 } else { 1 }
     let valid = complete && x86.Mmio.read32(used + 4) == 0 &&
-        x86.Mmio.read32(used + 8) == 513 && x86.Mmio.read8(3159040) == 0
+        x86.Mmio.read32(used + 8) == used_length && x86.Mmio.read8(3159040) == 0
     x86.Ports.out8(io + 18, 0)
-    if x86.Ports.in8(io + 18) != 0 || !valid { return 0 }
-    3158528
+    if x86.Ports.in8(io + 18) != 0 || !valid { return false }
+    if writable && operation == 0 {
+        loop (offset: u64 = 0) {
+            if offset == 512 { break }
+            x86.Mmio.write64(buffer + offset, x86.Mmio.read64(3158528 + offset))
+            continue(offset + 8)
+        }
+    }
+    true
 }
+
+pub fn read_fixture() -> u64 needs { x86.Ports, x86.Cpu, x86.Mmio } {
+    if request(0, 0, 0, false) { 3158528 } else { 0 }
+}
+
+pub fn read_sector(sector: u64, buffer: u64) -> bool needs { x86.Ports, x86.Cpu, x86.Mmio } {
+    request(0, sector, buffer, true)
+}
+
+/// Acknowledgement requires a complete OUT *and* a separate successful FLUSH.
+/// No retries after uncertain writes, and no direct caller-controlled DMA.
+pub fn write_sector(sector: u64, buffer: u64) -> bool needs { x86.Ports, x86.Cpu, x86.Mmio } {
+    request(1, sector, buffer, true) && request(4, 0, 0, true)
+}
+

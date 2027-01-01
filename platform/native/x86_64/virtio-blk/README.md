@@ -9,3 +9,9 @@ corrupt cases run in separate disposable guests; image hashes must not change.
 
 No modern VirtIO, IOMMU, interrupts, concurrent queues, write/flush path,
 native filesystem or physical disks. This is a narrow transport proof.
+
+## Writable journal fixture
+
+The separate writable profile refuses read-only devices and requires the legacy FLUSH feature. It permits reads of three sectors and writes only to redo/commit sectors, through fixed bounce buffers. Each OUT completion must be followed by a distinct successful FLUSH request before the guest emits an acknowledgment. The device is reset between requests; a failed request cannot authorize the next write. The existing read-only smoke remains intact.
+
+Fresh QEMU boots recover old before commit and new after commit, reject repeat writes and corrupted copies, and independently check exact raw sectors and read-only image hashes. Only temporary images are modified. This demonstrates ordered clean-restart persistence, not power-loss durability, modern VirtIO, general device discovery, DMA isolation or a mountable filesystem.
