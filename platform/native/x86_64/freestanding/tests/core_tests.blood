@@ -131,3 +131,13 @@ test "UEFI descriptor ranges and conventional candidates fail closed" {
     assert !boot.descriptor_valid(7, 4096, 4, 16384)
     assert !boot.descriptor_valid(7, 18446744073709547520, 1, 18446744073709551615)
 }
+
+test "UEFI physical page candidate is bounded and excludes runtime or reserved memory" {
+    assert uefi_pmm.candidate(7, 4194304, 4, 8, 4194304, 4210688, 8388608) == 4206592
+    assert uefi_pmm.candidate(7, 4194304, 4, 8, 4194304, 4202496, 8388608) == 4198400
+    assert uefi_pmm.candidate(2, 4194304, 4, 8, 4194304, 4210688, 8388608) == 0
+    assert uefi_pmm.candidate(7, 4194304, 4, 9223372036854775808, 4194304, 4210688, 8388608) == 0
+    assert uefi_pmm.candidate(7, 4194304, 4, 8, 4194304, 4210687, 8388608) == 0
+    assert uefi_pmm.overlaps(4194304, 4194304, 1, 8388608)
+    assert !uefi_pmm.overlaps(4194304, 4198400, 1, 8388608)
+}

@@ -1,0 +1,23 @@
+namespace core.uefi_pmm
+
+/// Highest full conventional page in a caller-supplied, bounded RAM window.
+/// Unknown/firmware/runtime descriptors and non-page-aligned limits fail closed.
+@overflow(wrap)
+pub fn candidate(kind: u64, base: u64, pages: u64, attrs: u64, floor: u64, ceiling: u64, physical_limit: u64) -> u64 {
+    if floor == 0 || (floor & 4095) != 0 || (ceiling & 4095) != 0 || floor >= ceiling || ceiling > physical_limit { return 0 }
+    if !core.boot.conventional_candidate(kind, base, pages, attrs, physical_limit) { return 0 }
+    let end = core.boot.page_end(base, pages, physical_limit)
+    let high = if end < ceiling { end } else { ceiling }
+    if high <= floor || high <= base { return 0 }
+    let page = high - 4096
+    if page < base || page < floor { 0 } else { page }
+}
+
+/// Count overlaps independently; any descriptor other than the sole owner
+/// vetoes claiming the page (including other conventional descriptors).
+@overflow(wrap)
+pub fn overlaps(page: u64, base: u64, pages: u64, limit: u64) -> bool {
+    let end = core.boot.page_end(base, pages, limit)
+    let page_end = core.boot.page_end(page, 1, limit)
+    end != 0 && page_end != 0 && base < page_end && page < end
+}
