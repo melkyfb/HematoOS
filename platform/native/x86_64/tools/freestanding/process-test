@@ -263,3 +263,70 @@ ASM
     boot "$mode" K "anon-fault-$mode"
 done
 
+
+# First-fit selection is dynamic within the same two-page per-process quota.
+cat > "$tmp/auto-page.S" <<'ASM'
+.section .text.entry,"ax"
+.global _start
+_start:
+    xor %eax,%eax
+    syscall
+    mov %rax,%r12
+    mov $22,%eax
+    mov $1,%edi
+    syscall
+    cmp $-22,%rax
+    jne bad
+    mov $22,%eax
+    xor %edi,%edi
+    syscall
+    cmp $0x403000,%rax
+    jne bad
+    cmpq $0,(%rax)
+    jne bad
+    mov %r12,(%rax)
+    mov $22,%eax
+    xor %edi,%edi
+    syscall
+    cmp $0x405000,%rax
+    jne bad
+    cmpq $0,(%rax)
+    jne bad
+    lea 100(%r12),%r13
+    mov %r13,(%rax)
+    mov $22,%eax
+    xor %edi,%edi
+    syscall
+    cmp $-28,%rax
+    jne bad
+    mov $19,%eax
+    mov $0x403000,%edi
+    syscall
+    test %rax,%rax
+    jne bad
+    mov $22,%eax
+    xor %edi,%edi
+    syscall
+    cmp $0x403000,%rax
+    jne bad
+    cmpq $0,(%rax)
+    jne bad
+    cmpq $0,4088(%rax)
+    jne bad
+    cmp %r13,0x405000
+    jne bad
+    mov %r12,(%rax)
+    mov %r12,%rdi
+    mov $1,%eax
+    syscall
+bad:
+    mov $250,%edi
+    mov $1,%eax
+    syscall
+    ud2
+.section .note.GNU-stack,"",@progbits
+ASM
+as --64 -o "$tmp/auto-page.o" "$tmp/auto-page.S"
+ld -T "$here/program.ld" -o "$tmp/auto-page.elf" "$tmp/auto-page.o"
+disk --user "$tmp/auto-page.elf" "$tmp/process.elf" "$tmp/auto-page.img"
+boot 242 V auto-page
