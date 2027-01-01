@@ -6,6 +6,8 @@ pub extern service Payload {
     fn tail(value: u64) -> u64 = "hemo_kernel_data_tail"
 }
 
+// The loop is bounded by 512 words and exits before incrementing past it.
+@overflow(wrap)
 pub fn main() -> u8 {
     provide { elfkernel.Payload } {
         if elfkernel.Payload.word(0) != 5207657929308652081 { return 77 }
