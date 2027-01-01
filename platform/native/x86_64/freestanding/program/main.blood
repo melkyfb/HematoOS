@@ -13,7 +13,8 @@ pub fn main() -> u8 {
         if Kernel.call(99, 0) != 18446744073709551578 { return 49 }
         let pid = Kernel.call(0, 0)
         if pid < 2 { return 50 }
-        if Kernel.call(2, 0) != 18446744073709551594 { return 51 }
+        // The unscoped word IPC ABI is retired; its numbers cannot be reused.
+        if Kernel.call(2, 77) != 18446744073709551578 || Kernel.call(3, 0) != 18446744073709551578 { return 51 }
         if pid == 5 || pid == 6 {
             // Require two involuntary switches before exchanging messages.
             loop {
@@ -42,8 +43,6 @@ pub fn main() -> u8 {
                 continue(i + 1)
             }
             if Kernel.io(8, 3, 4202528, 3) != 18446744073709551605 { return 66 }
-            if Kernel.call(2, 77) != 0 { return 52 }
-            if Kernel.call(2, 78) != 18446744073709551605 { return 53 }
         } else if pid == 3 {
             if Kernel.io(8, 2, 4202528, 3) != 18446744073709551603 { return 79 }
             if Kernel.io(9, 0, 4202592, 3) != 18446744073709551603 { return 80 }
@@ -56,30 +55,29 @@ pub fn main() -> u8 {
                 continue(i + 1)
             }
             if Kernel.io(9, 2, 4202592, 3) != 18446744073709551605 { return 70 }
-            if Kernel.call(3, 0) != 77 || Kernel.call(3, 0) != 0 { return 54 }
         } else if pid == 6 {
             Kernel.write(4202528, 81)
             Kernel.write(4202591, 82)
             if Kernel.io(8, 5, 4202528, 64) != 64 { return 71 }
-            if Kernel.call(2, 81) != 0 || receive() != 82 { return 56 }
+            if receive(5, 4202592, 1) != 1 || Kernel.read(4202592) != 82 { return 56 }
         } else if pid == 5 {
-            if receive() != 81 || Kernel.io(9, 6, 4202528, 64) != 64 { return 57 }
+            if receive(6, 4202528, 64) != 64 { return 57 }
             if Kernel.read(4202528) != 81 || Kernel.read(4202591) != 82 { return 72 }
-            if Kernel.call(2, 82) != 0 { return 73 }
+            Kernel.write(4202592, 82)
+            if Kernel.io(8, 6, 4202592, 1) != 1 { return 73 }
         } else {
             if Kernel.io(8, 3, 4202528, 3) != 18446744073709551603 { return 81 }
             if Kernel.io(9, 3, 4202592, 3) != 18446744073709551603 { return 82 }
-            if Kernel.call(2, 77) != 18446744073709551613 { return 55 }
         }
         pid.to_u8()
     }
 }
 
 @overflow(wrap)
-fn receive() -> u64 needs { Kernel } {
+fn receive(peer: u64, buffer: u64, length: u64) -> u64 needs { Kernel } {
     loop (i: u64 = 0) {
-        let message = Kernel.call(3, 0)
-        if message != 0 || i == 1000000 { return message }
+        let message = Kernel.io(9, peer, buffer, length)
+        if message != 18446744073709551605 || i == 1000000 { return message }
         continue(i + 1)
     }
 }

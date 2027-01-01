@@ -58,7 +58,7 @@ pub fn main() -> u8 {
         x86.tasks.init()
         let sender = x86.processes.spawn()
         let receiver = x86.processes.spawn()
-        if !x86.processes.grant_mailbox(sender, receiver, 1) || !x86.processes.grant_mailbox(receiver, sender, 2) { return 84 }
+        if !x86.processes.grant_mailbox(sender, receiver, 3) || !x86.processes.grant_mailbox(receiver, sender, 3) { return 84 }
         let first = x86.tasks.create(sender)
         let second = x86.tasks.create(receiver)
         if !x86.tasks.publish(0, first) || !x86.tasks.publish(1, second) { return 59 }
