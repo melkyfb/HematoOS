@@ -4,6 +4,15 @@ pub fn main() -> u8 {
     provide { x86.Mmio, x86.Ring0, x86.Ports } {
         x86.Ring0.cli()
         if !x86.spaces.init() { return 49 }
+        // Inject one invalid entry at a time, verify rejection, and repair
+        // before any root can become active.
+        if x86.spaces.verify_fixed(2) || !x86.spaces.verify_fixed(0) || !x86.spaces.verify_fixed(1) { return 58 }
+        if !reject(270336, 135) { return 59 } // supervisor large page made user-accessible
+        if !reject(274432, 294919) { return 60 } // user text made writable
+        if !reject(274440, 299015) { return 61 } // stack made executable
+        if !reject(274448, 303111) { return 62 } // alias peer private frame
+        if !reject(278520, 7) { return 63 } // unexpected upper PT entry
+        if !reject(262144, 278535) { return 64 } // wrong table pointer
         if x86.Ring0.swap_private(0, 17) != 0 { return 50 }
         if x86.Ring0.swap_private(1, 29) != 0 { return 51 }
         if x86.Ring0.swap_private(0, 23) != 17 { return 52 }
@@ -16,4 +25,12 @@ pub fn main() -> u8 {
         x86.Ports.out8(233, 86)
         77
     }
+}
+
+fn reject(address: u64, forged: u64) -> bool needs { x86.Mmio } {
+    let before = x86.Mmio.read64(address)
+    x86.Mmio.write64(address, forged)
+    let denied = !x86.spaces.verify_fixed(0)
+    x86.Mmio.write64(address, before)
+    denied && x86.spaces.verify_fixed(0) && x86.spaces.verify_fixed(1)
 }
