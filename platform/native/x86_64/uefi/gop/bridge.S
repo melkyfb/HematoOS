@@ -295,6 +295,19 @@ ps2_written:
     mov $1, %eax
     ret
 
+# QEMU diagnostic readback 234 opts into the interactive demo; default 233
+# retains deterministic smoke. This reads only the fixed debug port.
+.globl hemo_efi_demo_mode
+hemo_efi_demo_mode:
+    cmpq $1, gop_meta+48(%rip)
+    jne paint_bad
+    xor %eax, %eax
+    inb $0xe9, %al
+    cmp $234, %al
+    sete %al
+    movzbl %al, %eax
+    ret
+
 .globl hemo_efi_marker
 hemo_efi_marker:
     cmpq $1, gop_meta+48(%rip)

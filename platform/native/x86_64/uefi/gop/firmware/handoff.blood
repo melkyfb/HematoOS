@@ -5,6 +5,7 @@ namespace firmware
 pub extern service Handoff {
     fn ps2_read(selector: u64) -> u64 = "hemo_efi_ps2_read"
     fn ps2_write(selector: u64, value: u64) -> u64 = "hemo_efi_ps2_write"
+    fn demo_mode() -> u64 = "hemo_efi_demo_mode"
     fn marker(value: u64) -> u64 = "hemo_efi_marker"
     fn gop_word(field: u64) -> u64 = "hemo_efi_gop_word"
     fn gop_paint(offset: u64, pixel: u64) -> u64 = "hemo_efi_gop_paint"

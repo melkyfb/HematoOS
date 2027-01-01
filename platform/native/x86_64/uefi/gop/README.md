@@ -41,3 +41,13 @@ pixel readback before each milestone. The harness additionally captures
 three actual QEMU scanout screenshots and checks independent RGB samples
 for the initial, dragged, and restacked scenes. This is an isolated scripted
 session, not a persistent desktop, keyboard input integration or GPU driver.
+
+## Interactive demo and damage redraw
+
+The default scripted proof continues to check actual QMP pixels. A second
+boot opts into a persistent polling demo with a debug-port selector and
+exercises movement beyond the old final marker. On input, compare the old
+and new logical colors including the cursor and repaint only changed cells,
+with direct readback. No compositor state is read from untrusted pixels.
+The CI build exports a verified EFI tree, screenshots, manifest and local
+launcher as `hematoos-uefi-desktop-demo`. See [demo instructions](DESKTOP-DEMO.md).

@@ -39,7 +39,7 @@ pub fn main() -> u8 {
         let red = hemodesktop.framebuffer.rgb(format, 255, 0, 0)
         let green = hemodesktop.framebuffer.rgb(format, 0, 255, 0)
         if phase == 0 {
-            if firmware.Handoff.gop_paint(0, red) != 0 || firmware.Handoff.ps2_read(0) != 256 || firmware.Handoff.ps2_write(0, 173) != 0 || firmware.Handoff.marker(82) != 0 { return 77 }
+            if firmware.Handoff.gop_paint(0, red) != 0 || firmware.Handoff.ps2_read(0) != 256 || firmware.Handoff.ps2_write(0, 173) != 0 || firmware.Handoff.marker(82) != 0 || firmware.Handoff.demo_mode() != 0 { return 77 }
             return 85
         }
         if phase != 1 { return 77 }
@@ -115,10 +115,14 @@ fn render_pointer(scene: u64, x: u64, y: u64, fb: u64, width: u64, height: u64, 
 fn live_pointer(fb: u64, width: u64, height: u64, pitch: u64, length: u64, format: u64, limit: u64) -> bool needs { firmware.Handoff } {
     if !gopsmoke.controller.init() || !render_pointer(hemodesktop.window.initial(), 16, 16, fb, width, height, pitch, length, format, limit) ||
         firmware.Handoff.marker(82) != 1 { return false }
+    let demo = firmware.Handoff.demo_mode() == 1
     loop (x: u64 = 16, y: u64 = 16, scene: u64 = hemodesktop.window.initial(), partial: u64 = 0, stage: u64 = 0, milestone: u64 = 0, tries: u64 = 0) {
-        if tries == 96 { return false }
+        if !demo && tries == 96 { return false }
         let input = gopsmoke.controller.next_byte()
-        if input == 512 { return false }
+        if input == 512 {
+            if !demo { return false }
+            continue(x, y, scene, 0, 0, milestone, 0)
+        }
         if input < 256 { continue(x, y, scene, partial, stage, milestone, tries + 1) }
         let byte = input & 255
         if stage == 0 {
@@ -128,13 +132,21 @@ fn live_pointer(fb: u64, width: u64, height: u64, pitch: u64, length: u64, forma
         if stage == 1 { continue(x, y, scene, partial | (byte << 8), 2, milestone, tries + 1) }
         let header = partial & 255
         let dx = (partial >> 8) & 255
-        if !hemodesktop.pointer.valid(header, dx, byte) { return false }
+        if !hemodesktop.pointer.valid(header, dx, byte) {
+            if !demo { return false }
+            continue(x, y, scene, 0, 0, milestone, 0)
+        }
         let nx = hemodesktop.pointer.axis(x, 64, (header & 16) != 0, dx, false)
         let ny = hemodesktop.pointer.axis(y, 48, (header & 32) != 0, byte, true)
         let down = hemodesktop.pointer.left(header)
         let next = hemodesktop.window.update(scene, nx, ny, down)
         if !hemodesktop.window.valid(next) { return false }
-        if !render_pointer(next, nx, ny, fb, width, height, pitch, length, format, limit) { return false }
+        let changed = next != scene || nx != x || ny != y
+        if changed && !render_delta(scene, next, x, y, nx, ny, fb, width, height, pitch, length, format, limit) { return false }
+        if demo {
+            if changed && firmware.Handoff.marker(69) != 1 { return false }
+            continue(nx, ny, next, 0, 0, milestone, 0)
+        }
         let marker: u64 = if milestone == 0 && nx == 8 && ny == 6 && !down { 77 }
         else if milestone == 1 && down && hemodesktop.window.capture(next) == 1 && hemodesktop.window.front(next) == 1 { 67 }
         else if milestone == 2 && nx == 24 && ny == 14 && down && hemodesktop.window.left(next, 1) == 20 &&
@@ -148,5 +160,30 @@ fn live_pointer(fb: u64, width: u64, height: u64, pitch: u64, length: u64, forma
         if marker != 0 && firmware.Handoff.marker(marker) != 1 { return false }
         if marker == 74 { return true }
         continue(nx, ny, next, 0, 0, milestone + (if marker == 0 { 0 } else { 1 }), tries + 1)
+    }
+}
+
+/// Compare logical colors including the cursor, repaint only damaged 4x4
+/// cells. The previous frame is the trusted renderer state, not guest RAM.
+@overflow(wrap)
+fn render_delta(old_scene: u64, new_scene: u64, ox: u64, oy: u64, nx: u64, ny: u64, fb: u64, width: u64, height: u64, pitch: u64, length: u64, format: u64, limit: u64) -> bool needs { firmware.Handoff } {
+    if !hemodesktop.window.valid(old_scene) || !hemodesktop.window.valid(new_scene) ||
+        ox >= 64 || oy >= 48 || nx >= 64 || ny >= 48 || width < 256 || height < 192 { return false }
+    let cursor = hemodesktop.framebuffer.rgb(format, 255, 255, 255)
+    loop (index: u64 = 0) {
+        if index == 3072 { return true }
+        let x = index % 64
+        let y = index / 64
+        let before = if x == ox && y == oy { cursor } else { hemodesktop.window_render.color(old_scene, x, y, format) }
+        let after = if x == nx && y == ny { cursor } else { hemodesktop.window_render.color(new_scene, x, y, format) }
+        if before != after {
+            loop (i: u64 = 0) {
+                if i == 16 { break }
+                let address = hemodesktop.framebuffer.pixel_address(fb, width, height, pitch, length, format, limit, x * 4 + i % 4, y * 4 + i / 4)
+                if address == 0 || firmware.Handoff.gop_paint(address - fb, after) != 1 { return false }
+                continue(i + 1)
+            }
+        }
+        continue(index + 1)
     }
 }

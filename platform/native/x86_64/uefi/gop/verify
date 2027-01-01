@@ -2,6 +2,11 @@
 # Experimental scalar Blood IR -> COFF -> EFI application -> OVMF smoke.
 set -euo pipefail
 export LC_ALL=C
+artifact=${HEMO_GOP_ARTIFACT:-}
+if [[ -n "$artifact" ]]; then
+    [[ ! -e "$artifact" && ! -L "$artifact" && "$artifact" != */ ]]
+    artifact="$(cd -- "$(dirname -- "$artifact")" && pwd -P)/$(basename -- "$artifact")"
+fi
 cd "$(dirname "$0")"
 : "${BLOOD_SOURCE:?set BLOOD_SOURCE to a clean checkout of melkyfb/blood}"
 source_dir=$(cd "$BLOOD_SOURCE" && pwd)
@@ -38,7 +43,7 @@ llvm-dis "$scratch/live.bc" -o "$scratch/live.ll"
 # exact allowlist for the firmware metadata accessors.
 forbidden='^(@|module asm)|[[:space:]](asm|float|double|half|ptr|invoke|callbr|inttoptr|ptrtoint|alloca|load|store|atomicrmw|cmpxchg)\b|<[0-9]+ x |call .*%[^ (]+\('
 if grep -m 1 -E "$forbidden" "$scratch/live.ll" >&2; then exit 1; fi
-allowed='^declare (noundef )?i64 @hemo_efi_(map_bytes|descriptor_stride|descriptor_version)\(\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_(descriptor_word|gop_paint|ps2_write)\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_(gop_word|ps2_read|marker)\(i64( noundef)?\)( #[0-9]+)?$'
+allowed='^declare (noundef )?i64 @hemo_efi_(map_bytes|descriptor_stride|descriptor_version|demo_mode)\(\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_(descriptor_word|gop_paint|ps2_write)\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_(gop_word|ps2_read|marker)\(i64( noundef)?\)( #[0-9]+)?$'
 if grep '^declare ' "$scratch/live.ll" | grep -vE "$allowed"; then
     echo 'Unexpected EFI dependency or signature' >&2
     exit 1
@@ -78,3 +83,21 @@ cp "$vars" "$scratch/vars.fd"
 qemu-system-x86_64 --version
 timeout 90s python3 exercise.py "$code" "$scratch/vars.fd" "$scratch/esp" "$scratch/debug" "$scratch"
 echo 'PASS: OVMF GOP actual PS/2 drag, focus, and screenshot pixel verification'
+
+cp "$vars" "$scratch/demo-vars.fd"
+timeout 90s python3 exercise.py "$code" "$scratch/demo-vars.fd" "$scratch/esp" "$scratch/demo-debug" "$scratch" --demo
+if [[ -n "$artifact" ]]; then
+    mkdir -- "$artifact"
+    cp -R "$scratch/esp" "$artifact/"
+    install -m 755 run-desktop "$artifact/run-desktop"
+    cp DESKTOP-DEMO.md "$artifact/README.md"
+    cp "$scratch/"*.ppm "$artifact/"
+    {
+        printf 'profile=experimental-uefi-gop-desktop\n'
+        printf 'hematoos_commit=%s\n' "$(git rev-parse HEAD)"
+        printf 'blood_commit=%s\n' "$pin"
+        printf 'verification=PE,OVMF,PS2,QMP,scanout,continued-interaction\n'
+        qemu-system-x86_64 --version
+    } > "$artifact/BUILD-MANIFEST.txt"
+    (cd "$artifact"; sha256sum esp/EFI/BOOT/BOOTX64.EFI run-desktop README.md BUILD-MANIFEST.txt ./*.ppm > SHA256SUMS; sha256sum -c SHA256SUMS)
+fi
