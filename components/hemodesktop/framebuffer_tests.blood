@@ -1,0 +1,26 @@
+namespace hemodesktop
+
+test "GOP linear framebuffer validation checks pitch and physical range" {
+    assert framebuffer.valid(4096, 3, 2, 4, 32, 0, 8192)
+    assert framebuffer.valid(4096, 3, 2, 4, 32, 1, 8192)
+    assert !framebuffer.valid(4096, 3, 2, 4, 32, 2, 8192)
+    assert !framebuffer.valid(4098, 3, 2, 4, 32, 0, 8192)
+    assert !framebuffer.valid(4096, 5, 2, 4, 32, 0, 8192)
+    assert !framebuffer.valid(4096, 3, 2, 4, 31, 0, 8192)
+    assert !framebuffer.valid(4096, 1, 1, 4611686018427387904, 32, 0, 8192)
+    assert !framebuffer.valid(18446744073709551608, 2, 1, 2, 8, 0, 18446744073709551615)
+}
+
+test "pixel address respects stride and rejects clipped coordinates" {
+    assert framebuffer.pixel_address(4096, 3, 2, 4, 32, 0, 8192, 2, 1) == 4120
+    assert framebuffer.pixel_address(4096, 3, 2, 4, 32, 0, 8192, 3, 0) == 0
+    assert framebuffer.pixel_address(4096, 3, 2, 4, 32, 0, 8192, 0, 2) == 0
+    assert framebuffer.pixel_address(4096, 3, 2, 4, 31, 0, 8192, 0, 0) == 0
+}
+
+test "RGBX and BGRX encode the correct byte order" {
+    assert framebuffer.rgb(0, 18, 52, 86) == 5649426
+    assert framebuffer.rgb(1, 18, 52, 86) == 1193046
+    assert framebuffer.rgb(2, 18, 52, 86) == 18446744073709551615
+    assert framebuffer.rgb(0, 256, 0, 0) == 18446744073709551615
+}

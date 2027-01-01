@@ -1,0 +1,30 @@
+namespace hemodesktop.framebuffer
+
+/// Validate a candidate linear GOP framebuffer (RGBX or BGRX, 32-bit pixels).
+/// pitch is pixels per scanline, bytes is the firmware-provided backing size.
+/// limit is an exclusive caller-supplied physical-address ceiling. Validation
+/// does not reserve/map MMIO or authorize a write. BLT-only and bitmask modes
+/// are deliberately unsupported by this reference model.
+@overflow(wrap)
+pub fn valid(base: u64, width: u64, height: u64, pitch: u64, bytes: u64, format: u64, limit: u64) -> bool {
+    if format > 1 || base == 0 || (base & 3) != 0 || base >= limit || bytes > limit - base { return false }
+    if pitch > 4611686018427387903 { return false }
+    hemodesktop.surface.valid(width, height, pitch * 4, bytes)
+}
+
+/// The physical byte address of a complete pixel, or zero on invalid input.
+/// This produces an address only; the eventual driver must own the mapping.
+@overflow(wrap)
+pub fn pixel_address(base: u64, width: u64, height: u64, pitch: u64, bytes: u64, format: u64, limit: u64, x: u64, y: u64) -> u64 {
+    if !valid(base, width, height, pitch, bytes, format, limit) { return 0 }
+    let offset = hemodesktop.surface.pixel_offset(width, height, pitch * 4, bytes, x, y)
+    if offset == 18446744073709551615 { return 0 }
+    base + offset
+}
+
+/// GOP format 0 uses red in the first byte; format 1 uses blue first.
+/// Reserved byte is zero. UINT64_MAX signals unsupported format/channel.
+pub fn rgb(format: u64, red: u64, green: u64, blue: u64) -> u64 {
+    if format > 1 || red > 255 || green > 255 || blue > 255 { return 18446744073709551615 }
+    if format == 0 { red | (green << 8) | (blue << 16) } else { blue | (green << 8) | (red << 16) }
+}

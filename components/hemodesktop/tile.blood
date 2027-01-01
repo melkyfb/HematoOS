@@ -1,0 +1,39 @@
+namespace hemodesktop.tile
+
+/// Read a pixel from an actual two-by-two packed RGBX/BGRX reference tile.
+/// Each row contains two 32-bit pixels; row_zero is the top row.
+/// A signed origin may clip the tile. UINT64_MAX means outside.
+@overflow(wrap)
+pub fn sample(x: u64, y: u64, left: i64, top: i64, row_zero: u64, row_one: u64) -> u64 {
+    let offset = hemodesktop.compositor.source_offset(x, y, left, top, 2, 2, 8, 16)
+    if offset == 18446744073709551615 { return offset }
+    let row = if offset < 8 { row_zero } else { row_one }
+    (row >> ((offset & 7) * 8)) & 4294967295
+}
+
+/// Select a visible opaque sample, preferring the second layer on equal z.
+/// The two input samples come from independent validated source tiles.
+pub fn choose(a: u64, a_z: u64, b: u64, b_z: u64, background: u64) -> u64 {
+    let a_offset = if a <= 4294967295 { 0 } else { 18446744073709551615 }
+    let b_offset = if b <= 4294967295 { 0 } else { 18446744073709551615 }
+    let layer = hemodesktop.compositor.top_layer(a_offset, a_z, b_offset, b_z)
+    if layer == 1 { return a }
+    if layer == 2 { return b }
+    if background <= 4294967295 { background } else { 0 }
+}
+
+/// Write one complete pixel into a private two-pixel offscreen row.
+/// Invalid input leaves the neighboring pixel and entire row unchanged.
+@overflow(wrap)
+pub fn write_pixel(row: u64, x: u64, pixel: u64) -> u64 {
+    if x >= 2 || pixel > 4294967295 { return row }
+    let shift = x * 32
+    let mask = (4294967295 << shift) ^ 18446744073709551615
+    (row & mask) | (pixel << shift)
+}
+
+/// Render the two samples into a bounded output row. The caller selects
+/// source coordinates with sample(); there is no physical framebuffer write.
+pub fn render_pixel(row: u64, x: u64, a: u64, a_z: u64, b: u64, b_z: u64, background: u64) -> u64 {
+    write_pixel(row, x, choose(a, a_z, b, b_z, background))
+}
