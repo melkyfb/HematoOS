@@ -57,3 +57,20 @@ test "proposal only matches current planning snapshot and provider" {
     assert !supervisor.accepts_proposal(record, 1, 1, 2, 3, 8)
     assert !supervisor.accepts_proposal(supervisor.snapshot(5, 8), 1, 1, 2, 2, 8)
 }
+
+test "adjacent sealed records must describe a structurally possible history" {
+    let created = supervisor.snapshot(1, 1)
+    let succeeded = supervisor.snapshot(8, 2)
+    assert supervisor.recover(created, supervisor.seal(created), succeeded, supervisor.seal(succeeded)) == 0
+    assert supervisor.recover(succeeded, supervisor.seal(succeeded), created, supervisor.seal(created)) == 0
+    let illegal_initial = supervisor.snapshot(5, 1)
+    assert supervisor.recover(illegal_initial, supervisor.seal(illegal_initial), illegal_initial, supervisor.seal(illegal_initial)) == 0
+    let running = supervisor.snapshot(6, 5)
+    let unknown = supervisor.restart(running, true)
+    assert supervisor.recover(running, supervisor.seal(running), unknown, supervisor.seal(unknown)) == unknown
+    let replay = supervisor.snapshot(6, 7)
+    assert supervisor.recover(unknown, supervisor.seal(unknown), replay, supervisor.seal(replay)) == 0
+    let retry = supervisor.snapshot(10, 8)
+    let fenced = supervisor.restart(retry, true)
+    assert supervisor.recover(fenced, supervisor.seal(fenced), retry, supervisor.seal(retry)) == fenced
+}
