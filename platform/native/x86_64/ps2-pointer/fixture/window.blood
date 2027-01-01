@@ -4,11 +4,11 @@ namespace pointerfixture.window
 /// tests title dragging and capture across an overlapping synthetic scene.
 @overflow(wrap)
 pub fn run() -> u8 needs { x86.Ports, x86.Cpu } {
-    if !controller.init() { return 70 }
+    if !pointerfixture.controller.init() { return 70 }
     x86.Ports.out8(233, 82)
     loop (x: u64 = 16, y: u64 = 16, scene: u64 = hemodesktop.window.initial(), partial: u64 = 0, stage: u64 = 0, milestone: u64 = 0, tries: u64 = 0) {
         if tries == 96 { return 70 }
-        let input = controller.next_byte()
+        let input = pointerfixture.controller.next_byte()
         if input == 512 { return 70 }
         if input < 256 { continue(x, y, scene, partial, stage, milestone, tries + 1) }
         let byte = input & 255
