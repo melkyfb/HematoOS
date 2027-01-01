@@ -29,6 +29,23 @@ pub fn main() -> u8 {
         if !x86.paging.map(window, first) || x86.physical.release(first) { return 98 }
         if x86.paging.map(window, second) || x86.paging.map(6295552, first) { return 99 }
         x86.Mmio.write64(window, 123)
+        // Privileged corruption fixture: reject nonpresent and user-marked PTEs.
+        let original = x86.Mmio.read64(32768)
+        x86.Mmio.write64(32768, first | 2)
+        if x86.paging.unmap(window) != 0 || x86.paging.release_zeroed(window) || x86.physical.release(first) { return 148 }
+        x86.Mmio.write64(32768, first | 7)
+        if x86.paging.unmap(window) != 0 || x86.paging.release_zeroed(window) { return 149 }
+        x86.Mmio.write64(32768, original)
+        x86.Ring0.invlpg(window)
+        // A corrupted alias must not release or scrub another pinned frame.
+        if !x86.paging.map(6295552, second) { return 150 }
+        x86.Mmio.write64(6295552, 456)
+        x86.Mmio.write64(32768, second | 3)
+        if x86.paging.unmap(window) != 0 || x86.paging.release_zeroed(window) { return 151 }
+        x86.Mmio.write64(32768, original)
+        x86.Ring0.invlpg(window)
+        if x86.Mmio.read64(window) != 123 || x86.Mmio.read64(6295552) != 456 { return 152 }
+        if x86.paging.unmap(6295552) != second { return 153 }
         if x86.paging.unmap(window) != first || x86.paging.unmap(window) != 0 { return 100 }
         if !x86.paging.map(window, second) { return 101 }
         x86.Mmio.write64(window, 456)
@@ -136,6 +153,13 @@ pub fn main() -> u8 {
         x86.Mmio.write64(neighbor - 16, 0)
         if x86.heap.release(whole) || x86.Mmio.read64(whole - 8) != 1 { return 136 }
         x86.Mmio.write64(neighbor - 16, 32)
+        x86.Mmio.write64(neighbor - 8, 2)
+        if x86.heap.release(whole) || x86.heap.release(neighbor) || x86.Mmio.read64(whole - 8) != 1 { return 154 }
+        x86.Mmio.write64(neighbor - 8, 1)
+        let saved_limit = x86.Mmio.read64(22032)
+        x86.Mmio.write64(22032, 8392704)
+        if x86.heap.allocate(1) != 0 || x86.heap.release(whole) { return 155 }
+        x86.Mmio.write64(22032, saved_limit)
         if !x86.heap.release(whole) || !x86.heap.release(neighbor) { return 137 }
         x86.Ports.out8(233, 72)
         x86.Ports.out8(233, 69)
