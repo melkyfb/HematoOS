@@ -64,7 +64,11 @@ opt -passes='internalize,globaldce,function(mem2reg),forceattrs,verify' -force-a
     -internalize-public-api-list=blood_entry "$scratch/kernel.bc" -o "$scratch/kernel-live.bc"
 llvm-dis "$scratch/kernel-live.bc" -o "$scratch/kernel-live.ll"
 if grep -m 1 -E "$forbidden" "$scratch/kernel-live.ll" >&2; then exit 1; fi
-kernel_allowed='^declare (noundef )?i64 @hemo_kernel_data_(word|tail)\(i64( noundef)?\)( #[0-9]+)?
+kernel_allowed='^declare (noundef )?i64 @hemo_kernel_data_(word|tail)\(i64( noundef)?\)( #[0-9]+)?$'
+if grep '^declare ' "$scratch/kernel-live.ll" | grep -vE "$kernel_allowed"; then exit 1; fi
+for symbol in word tail; do
+    grep -Eq "^declare (noundef )?i64 @hemo_kernel_data_$symbol\\(i64( noundef)?\\)( #[0-9]+)?$" "$scratch/kernel-live.ll"
+done
 opt -passes='default<O2>,verify' "$scratch/kernel-live.bc" -o "$scratch/kernel-opt.bc"
 llc -mtriple=x86_64-unknown-none-elf -mcpu=x86-64 -mattr=-sse,-sse2,-mmx,-x87 \
     -relocation-model=static -filetype=obj "$scratch/kernel-opt.bc" -o "$scratch/kernel.o"
@@ -109,51 +113,3 @@ if [[ $status != 124 ]] || ! printf ELFK | cmp - "$scratch/debug"; then
     exit 1
 fi
 echo 'PASS: OVMF separate Blood ELF RX/RW segments, initialized data and full BSS verified after ExitBootServices'
-
-if grep '^declare ' "$scratch/kernel-live.ll" | grep -vE "$kernel_allowed"; then exit 1; fi
-for symbol in word tail; do
-    grep -Eq "^declare (noundef )?i64 @hemo_kernel_data_$symbol" "$scratch/kernel-live.ll"
-done
-opt -passes='default<O2>,verify' "$scratch/kernel-live.bc" -o "$scratch/kernel-opt.bc"
-llc -mtriple=x86_64-unknown-none-elf -mcpu=x86-64 -mattr=-sse,-sse2,-mmx,-x87 \
-    -relocation-model=static -filetype=obj "$scratch/kernel-opt.bc" -o "$scratch/kernel.o"
-ld.lld -m elf_x86_64 -z max-page-size=4096 -T kernel.ld -o "$scratch/kernel.elf" "$scratch/kernel.o"
-test -z "$(nm -u "$scratch/kernel.elf")"
-llvm-readelf -h -l "$scratch/kernel.elf"
-sha256sum "$scratch/kernel.elf"
-here="$PWD"
-(cd "$scratch"; clang --target=x86_64-pc-windows-msvc -c "$here/bridge.S" -o "$scratch/bridge.obj")
-mkdir -p "$scratch/esp/EFI/BOOT"
-efi="$scratch/esp/EFI/BOOT/BOOTX64.EFI"
-lld-link /machine:x64 /subsystem:efi_application /entry:efi_main /nodefaultlib /fixed:no /dynamicbase \
-    /opt:noref /out:"$efi" "$scratch/bridge.obj" "$scratch/smoke.obj"
-llvm-readobj --file-headers --coff-imports --coff-basereloc "$efi" > "$scratch/pe.txt"
-grep -q 'IMAGE_SUBSYSTEM_EFI_APPLICATION' "$scratch/pe.txt"
-grep -q 'DIR64' "$scratch/pe.txt"
-if grep -q '^Import {' "$scratch/pe.txt"; then exit 1; fi
-sha256sum "$efi"
-# OVMF code stays read-only. Use a fresh private variable store and an
-# emulated read-only FAT directory, never a device from the host.
-code=/usr/share/OVMF/OVMF_CODE_4M.fd
-vars=/usr/share/OVMF/OVMF_VARS_4M.fd
-if [[ ! -f "$code" || ! -f "$vars" ]]; then
-    code=/usr/share/OVMF/OVMF_CODE.fd
-    vars=/usr/share/OVMF/OVMF_VARS.fd
-fi
-test -f "$code" && test -f "$vars"
-sha256sum "$code" "$vars"
-cp "$vars" "$scratch/vars.fd"
-qemu-system-x86_64 --version
-status=0
-timeout 45s qemu-system-x86_64 -machine q35 -accel tcg -m 128M -nodefaults \
-    -display none -no-reboot -nic none -boot order=c \
-    -drive if=pflash,format=raw,readonly=on,file="$code" \
-    -drive if=pflash,format=raw,file="$scratch/vars.fd" \
-    -drive if=virtio,format=raw,readonly=on,file="fat:ro:$scratch/esp" \
-    -debugcon file:"$scratch/debug" || status=$?
-if [[ $status != 124 ]] || ! printf ELFK | cmp - "$scratch/debug"; then
-    echo "UEFI smoke failed: QEMU status $status; synthetic diagnostic bytes:" >&2
-    if [[ -f "$scratch/debug" ]]; then od -An -tx1 "$scratch/debug" >&2; fi
-    exit 1
-fi
-echo 'PASS: OVMF loaded the separate Blood ELF RX segment and invoked its SysV entry after ExitBootServices'
