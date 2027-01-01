@@ -29,6 +29,27 @@ flowchart TD
 
 Versioned BootInfo: magic, size, memory/count/stride/version, reserved ranges, modules, physical framebuffer + pitch/dimensions/format, RSDP, and entropy source if available. Validate ELF segments, alignment, overflow, overlaps, permissions, and entrypoint; reserve the stack, loader and kernel pages, and init bundle. Obtain the final map and key when everything is ready, handling retries according to the UEFI specification. Never call Boot Services after success. GOP may be absent; emergency serial remains available. FAT32 ESP for interoperability, not HemoFS.
 
+### UEFI validation groundwork
+
+The `core.boot` package provides allocation-free checks for version-one
+memory-map descriptor stride/count, physical page extents, offset-table
+bounds, strict kernel load-segment permissions, executable entry ranges
+and overlapping extents. The checks are exercised by the hosted Core
+fixture. They do not parse firmware memory, build PE32+, call firmware
+services, or load a kernel. The 4096-descriptor cap is an experimental
+resource limit, not a UEFI specification limit. Reference:
+[UEFI 2.10 Boot Services](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html).
+
+The pinned Blood fork's native path emits ELF64; the hosted Windows COFF
+profile is not a freestanding EFI ABI. G0.1 still requires the independent
+Blood PE32+/Microsoft-x64 backend or an explicitly reviewed bootstrap
+bridge, and G0.2 requires OVMF evidence after ExitBootServices. Do not use
+firmware-owned RAM or make a production boot image based on these
+predicates alone. The final loader must validate descriptor types,
+attributes, reserved extents, ELF headers and full segment layout before
+allocation/copy, use the firmware-provided memory-map stride and current
+key, and retry an invalidated key under the UEFI contract.
+
 ### CPU, memory, and scheduler
 
 Configure GDT, TSS, IST for critical exceptions, IDT, normalized frames, distinct exceptions and IRQs, APIC/MADT, calibrated timer, and monotonicity. Initially one CPU; return via IRETQ, with no fast syscall until the contract is validated. Check CPUID NX/APIC/SMEP/SMAP/XSAVE; prohibit unexpected SIMD use while context handling is not correct. Bitmap PMM and 4 KiB pages; reserve UEFI/ACPI/MMIO/framebuffer and allocator areas; zero user frames. Initially four-level VMM, canonical addresses, per-process address spaces, guard pages, W^X, NX, CR0.WP, TLB invalidation. OOM policy and fault recovery; do not free frames pinned for DMA. Later buddy, slab, COW, SMP, IPIs, and shootdown.

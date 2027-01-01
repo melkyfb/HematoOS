@@ -72,3 +72,48 @@ test "round robin skips blocked tasks and wraps at bit 63" {
     assert scheduler.next(7, 3) == 0
     assert scheduler.next(9223372036854775809, 9223372036854775808) == 1
 }
+
+test "UEFI memory map honors firmware stride and bounded descriptor count" {
+    assert boot.descriptor_count(80, 40, 1) == 2
+    assert boot.descriptor_count(96, 48, 1) == 2
+    assert boot.descriptor_count(79, 40, 1) == 0
+    assert boot.descriptor_count(32, 32, 1) == 0
+    assert boot.descriptor_count(82, 41, 1) == 0
+    assert boot.descriptor_count(80, 0, 1) == 0
+    assert boot.descriptor_count(80, 40, 2) == 0
+    assert boot.descriptor_count(163840, 40, 1) == 4096
+    assert boot.descriptor_count(163880, 40, 1) == 0
+}
+
+test "boot page and table ranges cannot overflow or escape the handoff blob" {
+    assert boot.page_end(0, 1, 8192) == 4096
+    assert boot.page_end(4096, 1, 8192) == 8192
+    assert boot.page_end(4096, 2, 8192) == 0
+    assert boot.page_end(1, 1, 8192) == 0
+    assert boot.page_end(4096, 18446744073709551615, 8192) == 0
+    assert boot.page_end(18446744073709547520, 1, 18446744073709551615) == 0
+    assert boot.table_fits(160, 64, 64, 2, 48, 40)
+    assert !boot.table_fits(159, 64, 64, 2, 48, 40)
+    assert !boot.table_fits(160, 64, 56, 2, 48, 40)
+    assert !boot.table_fits(160, 64, 65, 1, 48, 40)
+    assert !boot.table_fits(160, 64, 64, 18446744073709551615, 48, 40)
+    assert !boot.table_fits(160, 64, 64, 1, 0, 40)
+}
+
+test "boot ELF load ranges reject write-execute and malformed entry points" {
+    assert boot.load_segment_valid(8192, 4096, 4096, 4096, 2097152, 4096, 5, 4194304)
+    assert boot.load_segment_valid(8192, 8192, 0, 4096, 2101248, 4096, 6, 4194304)
+    assert !boot.load_segment_valid(8192, 4096, 4096, 4096, 2097152, 4096, 7, 4194304)
+    assert !boot.load_segment_valid(8191, 4096, 4096, 4096, 2097152, 4096, 5, 4194304)
+    assert !boot.load_segment_valid(8192, 4096, 4096, 4095, 2097152, 4096, 5, 4194304)
+    assert !boot.load_segment_valid(8192, 4096, 4096, 4096, 2097153, 4096, 5, 4194304)
+    assert !boot.load_segment_valid(8192, 4096, 4096, 4096, 2097152, 4096, 5, 2101247)
+    assert !boot.load_segment_valid(8192, 8192, 0, 4096, 2097152, 4096, 5, 4194304)
+    assert boot.executable_entry(2097152, 4096, 5, 2097152)
+    assert !boot.executable_entry(2097152, 4096, 5, 2101248)
+    assert !boot.executable_entry(2097152, 4096, 6, 2097152)
+    assert !boot.executable_entry(18446744073709547520, 4096, 5, 18446744073709547520)
+    assert boot.disjoint(4096, 4096, 8192, 4096)
+    assert !boot.disjoint(4096, 4097, 8192, 4096)
+    assert !boot.disjoint(18446744073709547520, 4096, 0, 4096)
+}

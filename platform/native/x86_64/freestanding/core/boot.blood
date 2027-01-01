@@ -1,0 +1,54 @@
+namespace core.boot
+
+/// Experimental x86-64 UEFI memory-map v1 shape. Honor the firmware stride.
+/// Zero means malformed or above the prototype's bounded scan limit.
+pub fn descriptor_count(bytes: u64, stride: u64, version: u64) -> u64 {
+    if version != 1 || stride < 40 || (stride & 7) != 0 || bytes == 0 { return 0 }
+    if bytes % stride != 0 { return 0 }
+    let count = bytes / stride
+    if count > 4096 { 0 } else { count }
+}
+
+/// Exclusive end of a nonempty physical page range, without wrapping.
+/// The caller supplies a CPU-validated exclusive physical address limit.
+@overflow(wrap)
+pub fn page_end(base: u64, pages: u64, limit: u64) -> u64 {
+    if (base & 4095) != 0 || pages == 0 || base >= limit { return 0 }
+    if pages > (limit - base) / 4096 { return 0 }
+    base + pages * 4096
+}
+
+/// An offset table must begin after the header and fit in the bounded blob.
+/// The record layout and byte contents are validated separately.
+@overflow(wrap)
+pub fn table_fits(blob_bytes: u64, header_bytes: u64, offset: u64, count: u64, stride: u64, minimum: u64) -> bool {
+    if header_bytes == 0 || header_bytes > blob_bytes || offset < header_bytes || offset > blob_bytes { return false }
+    if count == 0 || minimum == 0 || stride < minimum || (stride & 7) != 0 || (offset & 7) != 0 { return false }
+    count <= (blob_bytes - offset) / stride
+}
+
+/// Strict initial kernel PT_LOAD policy: R, RX or RW (never W+X);
+/// page alignment, file-backed extent and physical capacity are checked.
+/// This does not parse an ELF header or reserve physical pages.
+@overflow(wrap)
+pub fn load_segment_valid(image_bytes: u64, offset: u64, file_bytes: u64, memory_bytes: u64, base: u64, alignment: u64, flags: u64, limit: u64) -> bool {
+    if flags != 4 && flags != 5 && flags != 6 { return false }
+    if memory_bytes == 0 || file_bytes > memory_bytes || (flags == 5 && file_bytes == 0) { return false }
+    if alignment < 4096 || !core.align.valid(alignment) || !core.align.aligned(base, 4096) { return false }
+    if (offset & (alignment - 1)) != (base & (alignment - 1)) { return false }
+    if !core.math.fits(offset, file_bytes, image_bytes) || base == 0 || base >= limit { return false }
+    memory_bytes <= limit - base
+}
+
+/// Check a candidate entry after validating the executable segment.
+@overflow(wrap)
+pub fn executable_entry(base: u64, file_bytes: u64, flags: u64, entry: u64) -> bool {
+    flags == 5 && entry >= base && file_bytes <= 18446744073709551615 - base && entry - base < file_bytes
+}
+
+/// Ranges must be nonempty, nonwrapping and nonoverlapping.
+@overflow(wrap)
+pub fn disjoint(a: u64, a_size: u64, b: u64, b_size: u64) -> bool {
+    if a_size == 0 || b_size == 0 || a_size > 18446744073709551615 - a || b_size > 18446744073709551615 - b { return false }
+    a + a_size <= b || b + b_size <= a
+}
