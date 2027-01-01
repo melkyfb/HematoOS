@@ -31,7 +31,7 @@ pub fn main() -> u8 {
         if mode == 248 { return fault_probe(526, 4222968) }
         if mode == 249 { return fault_probe(526, 4227072) }
         if mode == 242 { return vm_probe() }
-        if mode == 243 || mode == 244 { return fault_probe(526, 4206592) }
+        if mode == 243 || mode == 244 || mode == 250 || mode == 251 { return fault_probe(526, 4206592) }
         if mode == 246 { return fault_probe(526, 4210688) }
         if mode == 247 { return fault_probe(526, 4214784) }
         let a = x86.processes.spawn()

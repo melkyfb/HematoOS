@@ -209,6 +209,51 @@ _start:
     cmpq $0,0x405020
     jne bad
     mov %r13,0x405000
+    mov $23,%eax
+    mov $0x404000,%edi
+    syscall
+    cmp $-22,%rax
+    jne bad
+    mov $23,%eax
+    mov $0x405000,%edi
+    syscall
+    test %rax,%rax
+    jne bad
+    cmp %r13,0x405000
+    jne bad
+    mov $23,%eax
+    syscall
+    test %rax,%rax
+    jne bad
+    mov $6,%eax
+    mov $1,%edi
+    mov $0x405000,%esi
+    mov $1,%edx
+    syscall
+    cmp $-14,%rax
+    jne bad
+    mov $22,%eax
+    xor %edi,%edi
+    syscall
+    cmp $-28,%rax
+    jne bad
+    mov $19,%eax
+    mov $0x405000,%edi
+    syscall
+    test %rax,%rax
+    jne bad
+    mov $23,%eax
+    syscall
+    cmp $-2,%rax
+    jne bad
+    mov $22,%eax
+    xor %edi,%edi
+    syscall
+    cmp $0x405000,%rax
+    jne bad
+    cmpq $0,0x405000
+    jne bad
+    mov %r13,0x405000
     mov %r12,%rdi
     mov $1,%eax
     syscall
@@ -223,15 +268,19 @@ as --64 -o "$tmp/anonymous.o" "$tmp/anonymous.S"
 ld -T "$here/program.ld" -o "$tmp/anonymous.elf" "$tmp/anonymous.o"
 disk --user "$tmp/anonymous.elf" "$tmp/process.elf" "$tmp/anonymous.img"
 boot 242 V anonymous
-for mode in 243 244 246 247; do
+for mode in 243 244 246 247 250 251; do
     if [[ "$mode" == 243 ]]; then
         fault='mov $19,%eax; mov $0x403000,%edi; syscall; test %rax,%rax; jne bad; mov 0x403000,%rax'
     elif [[ "$mode" == 244 ]]; then
         fault='movb $0xc3,0x403000; mov $0x403000,%rax; call *%rax'
     elif [[ "$mode" == 246 ]]; then
         fault='mov 0x404000,%rax'
-    else
+    elif [[ "$mode" == 247 ]]; then
         fault='mov $18,%eax; mov $0x405000,%edi; syscall; cmp $0x405000,%rax; jne bad; movb $0xc3,0x405000; mov $0x405000,%rax; call *%rax'
+    elif [[ "$mode" == 250 ]]; then
+        fault='mov $23,%eax; mov $0x403000,%edi; syscall; test %rax,%rax; jne bad; movb $1,0x403000'
+    else
+        fault='movb $0xc3,0x403000; mov $23,%eax; mov $0x403000,%edi; syscall; test %rax,%rax; jne bad; mov $0x403000,%rax; jmp *%rax'
     fi
     cat > "$tmp/anon-fault-$mode.S" <<ASM
 .section .text.entry,"ax"
