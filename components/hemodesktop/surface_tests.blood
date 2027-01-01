@@ -1,0 +1,32 @@
+namespace hemodesktop
+
+test "surface rejects invalid stride dimensions and truncated backing" {
+    assert surface.valid(3, 2, 16, 32)
+    assert !surface.valid(0, 2, 16, 32)
+    assert !surface.valid(3, 0, 16, 32)
+    assert !surface.valid(3, 2, 0, 32)
+    assert !surface.valid(3, 2, 13, 32)
+    assert !surface.valid(5, 2, 16, 32)
+    assert !surface.valid(3, 2, 16, 31)
+    assert !surface.valid(18446744073709551615, 2, 16, 32)
+    assert !surface.valid(1, 18446744073709551615, 4, 18446744073709551615)
+}
+
+test "pixel offsets account for stride and do not access padding" {
+    assert surface.pixel_offset(3, 2, 16, 32, 0, 0) == 0
+    assert surface.pixel_offset(3, 2, 16, 32, 2, 1) == 24
+    assert surface.pixel_offset(3, 2, 16, 32, 3, 0) == 18446744073709551615
+    assert surface.pixel_offset(3, 2, 16, 32, 0, 2) == 18446744073709551615
+    assert surface.pixel_offset(3, 2, 16, 31, 2, 1) == 18446744073709551615
+    assert surface.pixel_offset(1, 4611686018427387903, 4, 18446744073709551615, 0, 4611686018427387902) == 18446744073709551608
+}
+
+test "rectangle and damage clipping avoid overflow" {
+    assert surface.clip_extent(5, 100, 10) == 5
+    assert surface.clip_extent(10, 1, 10) == 0
+    assert surface.clip_extent(18446744073709551614, 9, 18446744073709551615) == 1
+    assert surface.rect_fits(10, 8, 8, 6, 2, 2)
+    assert !surface.rect_fits(10, 8, 8, 6, 3, 2)
+    assert !surface.rect_fits(10, 8, 0, 0, 0, 2)
+    assert !surface.rect_fits(10, 8, 1, 0, 18446744073709551615, 2)
+}
