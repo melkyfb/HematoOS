@@ -6,6 +6,12 @@ _start:
     xor %eax,%eax
     syscall
     mov %rax,%r12
+    mov $18,%eax
+    mov $0x403000,%edi
+    syscall
+    cmp $0x403000,%rax
+    jne bad
+    mov %r12,%rax
     cmp $2,%rax
     je revoked
     cmp $6,%rax
@@ -14,18 +20,18 @@ _start:
     jne bad
     mov $9,%eax
     mov $6,%edi
-    mov $0x402020,%esi
+    mov $0x403020,%esi
     mov $1,%edx
     syscall
     cmp $1,%rax
     jne bad
-    cmpb $97,0x402020
+    cmpb $97,0x403020
     jne bad
     jmp ok
 revoked:
     mov $8,%eax
     mov $3,%edi
-    mov $0x402020,%esi
+    mov $0x403020,%esi
     mov $1,%edx
     syscall
     cmp $-13,%rax
@@ -38,12 +44,12 @@ revoked:
 sender:
     mov $9,%eax
     mov $3,%edi
-    mov $0x402020,%esi
+    mov $0x403020,%esi
     mov $1,%edx
     syscall
     cmp $-13,%rax
     jne bad
-    movb $97,0x402020
+    movb $97,0x403020
     mov $8,%eax
     syscall
     cmp $1,%rax

@@ -205,25 +205,74 @@ vm_done:
     pop %r8
     jmp process_return
 
-# Require a present, user-writable data page. Subtract before comparing
-# length so a wrapping user range can never pass.
+# A buffer must fit entirely inside one mapped private RW/NX page. Verify
+# the active PID generation, CR3, exact backing and PTE (ignore hardware A/D).
+# Never accept code, stack, guard, arbitrary physical aliases or cross-page
+# ranges. Preserve every syscall input and the saved user return RIP.
 check_buffer:
-    mov %cr3, %r11
-    mov 12304(%r11), %r11
-    and $7, %r11d
-    cmp $7, %r11d
-    jne 1f
+    push %r8
+    push %r9
+    push %r10
+    mov %gs:56, %r9
+    cmp $2, %r9
+    jb buffer_bad
+    and $1, %r9d
+    mov %r9, %r10
+    shl $5, %r10
+    mov 0x23000(%r10), %r11
+    shl $1, %r11
+    or %r9, %r11
+    cmp %gs:56, %r11
+    jne buffer_bad
+    cmpq $2, 0x23008(%r10)
+    jne buffer_bad
+    mov %cr3, %r8
+    cmp 0x23108(,%r9,8), %r8
+    jne buffer_bad
     cmp $0x402000, %rsi
-    jb 1f
+    jb buffer_bad
     cmp $0x403000, %rsi
-    jae 1f
-    mov $0x403000, %r11d
-    sub %rsi, %r11
-    cmp %rdx, %r11
-    jb 1f
+    jb buffer_data
+    cmp $0x404000, %rsi
+    jb buffer_first
+    cmp $0x405000, %rsi
+    jb buffer_bad
+    cmp $0x406000, %rsi
+    jae buffer_bad
+    shl $12, %r9
+    add $0x3e2000, %r9
+    mov 12328(%r8), %r11
+    mov $0x406000, %r10d
+    jmp buffer_pte
+buffer_first:
+    shl $12, %r9
+    add $0x3e0000, %r9
+    mov 12312(%r8), %r11
+    mov $0x404000, %r10d
+    jmp buffer_pte
+buffer_data:
+    lea 20480(%r8), %r9
+    mov 12304(%r8), %r11
+    mov $0x403000, %r10d
+buffer_pte:
+    movabs $0x8000000000000007, %r8
+    or %r9, %r8
+    and $-97, %r11
+    cmp %r8, %r11
+    jne buffer_bad
+    sub %rsi, %r10
+    cmp %rdx, %r10
+    jb buffer_bad
+    pop %r10
+    pop %r9
+    pop %r8
     clc
     ret
-1:  stc
+buffer_bad:
+    pop %r10
+    pop %r9
+    pop %r8
+    stc
     ret
 bad_buffer:
     mov $-14, %rax

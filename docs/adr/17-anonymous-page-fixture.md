@@ -14,3 +14,13 @@ exact PTE validation remain mandatory, with address-specific TLB invalidation.
 The fixture tests independent contents, recycling, teardown, guard-page fault
 and non-execution of both pages. The guard is an anonymous-region gap, not a
 complete production stack-overflow mitigation or arbitrary mapping API.
+
+## Scoped syscall buffers in anonymous pages
+
+The buffer gate now validates active PID generation and CR3 plus the exact
+private data / anonymous backing and RW+NX PTE (apart from hardware A/D).
+A range must be contained in a single present allowlisted page; guard, code,
+stack, missing mappings, cross-page and overflowing lengths fail before copy.
+Actual Ring 3 VFS reads use separate anonymous buffers and the mailbox handoff
+fixture sends/receives through its mapped page. These are fixed fixture pages,
+not arbitrary user address-space pinning or production copy-in/copy-out.
