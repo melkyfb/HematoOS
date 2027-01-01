@@ -101,6 +101,51 @@ hemo_efi_descriptor_version:
     mov descriptor_version(%rip), %eax
     ret
 
+# Read one scalar from the image-owned map, never a firmware pointer.
+# RCX = index, RDX = selector. Validate bounds independently of Blood.
+.globl hemo_efi_descriptor_word
+hemo_efi_descriptor_word:
+    cmp $4096, %rcx
+    jae descriptor_bad
+    cmp $3, %rdx
+    ja descriptor_bad
+    mov descriptor_stride(%rip), %r9
+    cmp $40, %r9
+    jb descriptor_bad
+    cmp $65536, %r9
+    ja descriptor_bad
+    test $7, %r9
+    jnz descriptor_bad
+    mov map_bytes(%rip), %r8
+    cmp $65536, %r8
+    ja descriptor_bad
+    imul %r9, %rcx
+    lea 40(%rcx), %r10
+    cmp %r8, %r10
+    ja descriptor_bad
+    lea map_buffer(%rip), %rax
+    add %rcx, %rax
+    test %rdx, %rdx
+    jz descriptor_type
+    cmp $1, %rdx
+    je descriptor_physical
+    cmp $2, %rdx
+    je descriptor_pages
+    mov 32(%rax), %rax
+    ret
+descriptor_pages:
+    mov 24(%rax), %rax
+    ret
+descriptor_physical:
+    mov 8(%rax), %rax
+    ret
+descriptor_type:
+    mov (%rax), %eax
+    ret
+descriptor_bad:
+    mov $-1, %rax
+    ret
+
 .section .data
 .balign 8
 # Keep a real base relocation and verify that firmware applied it.

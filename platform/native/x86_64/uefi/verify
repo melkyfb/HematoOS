@@ -35,7 +35,7 @@ llvm-dis "$scratch/live.bc" -o "$scratch/live.ll"
 # exact allowlist for the firmware metadata accessors.
 forbidden='^(@|module asm)|[[:space:]](asm|float|double|half|ptr|invoke|callbr|inttoptr|ptrtoint|alloca|load|store|atomicrmw|cmpxchg)\b|<[0-9]+ x |call .*%[^ (]+\('
 if grep -m 1 -E "$forbidden" "$scratch/live.ll" >&2; then exit 1; fi
-allowed='^declare (noundef )?i64 @hemo_efi_(map_bytes|descriptor_stride|descriptor_version)\(\)( #[0-9]+)?$'
+allowed='^declare (noundef )?i64 @hemo_efi_(map_bytes|descriptor_stride|descriptor_version)\(\)( #[0-9]+)?$|^declare (noundef )?i64 @hemo_efi_descriptor_word\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$'
 if grep '^declare ' "$scratch/live.ll" | grep -vE "$allowed"; then
     echo 'Unexpected EFI dependency or signature' >&2
     exit 1
@@ -43,6 +43,7 @@ fi
 for name in map_bytes descriptor_stride descriptor_version; do
     grep -Eq "^declare (noundef )?i64 @hemo_efi_$name\\(\\)" "$scratch/live.ll"
 done
+grep -Eq '^declare (noundef )?i64 @hemo_efi_descriptor_word\(i64( noundef)?, i64( noundef)?\)( #[0-9]+)?$' "$scratch/live.ll"
 opt -passes='default<O2>,verify' "$scratch/live.bc" -o "$scratch/optimized.bc"
 # This experiment retargets only audited scalar IR. Never use this conversion
 # for aggregates, pointer layouts or a general Windows/UEFI target.
