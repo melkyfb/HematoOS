@@ -1,0 +1,16 @@
+name: Offline release signature fixture
+on:
+  pull_request:
+    paths: ['platform/native/x86_64/distribution/verify-release', 'platform/native/x86_64/distribution/test-release-signature', 'docs/adr/13-offline-release-verification.md', '.github/workflows/release-signature-fixture.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  signature:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: platform/native/x86_64/distribution/test-release-signature

@@ -36,3 +36,19 @@ Use the existing pinned Blood/LLVM 23 toolchain, QEMU, OVMF, qemu-utils, gdisk
 and mtools. Set BLOOD_SOURCE to the clean pinned fork checkout and run
 `platform/native/x86_64/distribution/build-uefi-diagnostic ./uefi-artifacts`
 from the repository root. The destination must not exist.
+
+## Proposed detached signature verification
+
+After a maintainer has reviewed a diagnostic artifact, an offline signing
+process can sign the exact checksum bytes using an independently managed
+Ed25519 key. Never place the key in the repository or CI.
+
+```sh
+openssl pkeyutl -sign -inkey /offline/private-ed25519.pem -rawin \
+  -in SHA256SUMS -out SHA256SUMS.sig
+```
+
+A recipient with an independently trusted public key and expected full commit
+can run `verify-release ARTIFACT_DIRECTORY TRUSTED_PUBLIC_KEY EXPECTED_COMMIT`.
+No genuine release key or signed release has been created by this fixture.
+A successful verification does not install or launch the artifact.
