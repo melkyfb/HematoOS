@@ -9,7 +9,7 @@ sha256sum -c SHA256SUMS
 bash run-desktop
 ```
 
-Move the mouse and click/drag either window title. The 256x192 drawing sits
+Move the mouse and click/drag either window title. Press Tab to cycle keyboard focus and raise the other window; Tab never interrupts an active drag. The 256x192 drawing sits
 in the upper left of the VGA output. The GUI loop continues until you close
 QEMU; it uses polling and a fixed two-window scene, not application processes.
 The firmware variable store is temporary, the ESP is read-only, networking is
