@@ -9,6 +9,7 @@ pub fn main() -> u8 {
         if state >= 10 && state <= 20 { return service_fixture(state) }
         if state >= 21 && state <= 30 { return registry_fixture(state) }
         if state >= 31 && state <= 39 { return queue_fixture(state) }
+        if state == 40 { return recovery_fixture() }
         let durable = hemofs.journal.advance(state, 6)
         if !hemofs.journal.may_ack(durable) { return 70 }
         if hemofs.journal.may_reuse_log(durable) { return 76 }
@@ -145,4 +146,22 @@ fn queue_fixture(mode: u64) -> u8 needs { x86.Mmio } {
     if hemoguard.supervisor.transition(verify_write, 6, 8, true, true, true, false) != hemoguard.supervisor.snapshot(8, 7) ||
         hemoguard.ready_queue.begin(done, 102, ready, check, registered, writer, 2, 2, allowed, 7, 7, 1, 1, 80, 50) != 0 { return 70 }
     87
+}
+
+/// No service is executed during restart reconciliation.
+fn recovery_fixture() -> u8 {
+    let ready = hemoguard.supervisor.snapshot(5, 4)
+    let running = hemoguard.supervisor.transition(ready, 4, 6, true, true, false, false)
+    let unknown = hemoguard.supervisor.restart(running, true)
+    if unknown != hemoguard.supervisor.snapshot(9, 6) ||
+        hemoguard.supervisor.recover(running, hemoguard.supervisor.seal(running), unknown, hemoguard.supervisor.seal(unknown)) != unknown { return 70 }
+    let invalid = hemoguard.supervisor.snapshot(8, 6)
+    if hemoguard.supervisor.recover(running, hemoguard.supervisor.seal(running), invalid, hemoguard.supervisor.seal(invalid)) != 0 { return 70 }
+    let first = hemoguard.ready_queue.ticket(101, ready)
+    let second = hemoguard.ready_queue.ticket(102, ready)
+    let queued = hemoguard.ready_queue.enqueue(hemoguard.ready_queue.enqueue(0, 101, ready), 102, ready)
+    if hemoguard.ready_queue.retire_stale(queued, first, 101, unknown, hemoguard.supervisor.seal(unknown), false) != queued ||
+        hemoguard.ready_queue.retire_stale(queued, first, 101, unknown, hemoguard.supervisor.seal(unknown), true) != second { return 70 }
+    if hemoguard.supervisor.transition(unknown, 6, 6, true, true, true, true) != 0 { return 70 }
+    75
 }

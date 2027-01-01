@@ -57,3 +57,15 @@ pub fn begin(state: u64, task_id: u64, record: u64, check: u64,
     let lease_ok = hemoguard.task.lease_matches(worker, owner, generation, current_generation, expires, now)
     hemoguard.supervisor.transition(record, hemoguard.supervisor.revision(record), 6, lease_ok, route_ok, false, false)
 }
+
+/// Recovery-only queue cleanup under the same serialized supervisor lock.
+/// A trusted durable snapshot for this exact task must supersede the
+/// queued revision. Fencing is mandatory; never dispatch or enqueue here.
+/// Corrupt records, equal/older revisions and mismatched tickets leave the
+/// queue unchanged for operator reconciliation.
+pub fn retire_stale(state: u64, value: u64, task_id: u64, record: u64, check: u64, workers_fenced: bool) -> u64 {
+    if !workers_fenced || !valid(state) || !entry_valid(value) || task_id == 0 ||
+        (value & 65535) != task_id || !hemoguard.supervisor.sealed(record, check) ||
+        hemoguard.supervisor.revision(record) <= (value >> 16) { return state }
+    cancel(state, value)
+}
