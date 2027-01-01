@@ -1,0 +1,43 @@
+namespace hemofs.mutation
+
+/// Plan an exact change to a validated two-entry directory.
+/// 1=create first, 2=create second, 3=remove first, 4=remove second,
+/// 5=rename first, 6=rename second. Zero is refusal. Only regular files
+/// are handled; callers must independently authorize object/parent access.
+@overflow(wrap)
+pub fn plan(parent: u64, generation: u64, name_a: u64, target_a: u64, name_b: u64, target_b: u64, check: u64,
+    expected: u64, operation: u64, name: u64, target: u64, replacement: u64) -> u64 {
+    if generation != expected || generation == 18446744073709551615 ||
+        !hemofs.directory.valid(parent, generation, name_a, target_a, name_b, target_b, check) ||
+        !hemofs.directory.valid_name(name) || !hemofs.directory.valid_reference(target) ||
+        target >> 32 != 1 || hemofs.directory.object_id(target) == parent { return 0 }
+    if operation == 1 {
+        if replacement != 0 || name == name_a || name == name_b ||
+            hemofs.directory.object_id(target) == hemofs.directory.object_id(target_a) ||
+            hemofs.directory.object_id(target) == hemofs.directory.object_id(target_b) { return 0 }
+        if name_a == 0 { return 1 }
+        if name_b == 0 { return 2 }
+        return 0
+    }
+    let first = name == name_a && target == target_a
+    let second = name == name_b && target == target_b
+    if !first && !second { return 0 }
+    if operation == 2 && replacement == 0 { if first { return 3 } else { return 4 } }
+    if operation == 3 && hemofs.directory.valid_name(replacement) && replacement != name_a && replacement != name_b {
+        if first { return 5 } else { return 6 }
+    }
+    0
+}
+
+/// Recompute the plan for every requested field, so an arbitrary external
+/// action code can never manufacture a successor. Slots 0..3 are the
+/// two name/reference pairs. UINT64_MAX means the candidate is rejected.
+pub fn field(parent: u64, generation: u64, name_a: u64, target_a: u64, name_b: u64, target_b: u64, check: u64,
+    expected: u64, operation: u64, name: u64, target: u64, replacement: u64, slot: u64) -> u64 {
+    let action = plan(parent, generation, name_a, target_a, name_b, target_b, check, expected, operation, name, target, replacement)
+    if action == 0 || slot > 3 { return 18446744073709551615 }
+    if slot == 0 { return if action == 1 { name } else if action == 3 { name_b } else if action == 5 { replacement } else { name_a } }
+    if slot == 1 { return if action == 1 { target } else if action == 3 { target_b } else { target_a } }
+    if slot == 2 { return if action == 2 { name } else if action == 3 || action == 4 { 0 } else if action == 6 { replacement } else { name_b } }
+    if action == 2 { target } else if action == 3 || action == 4 { 0 } else { target_b }
+}
