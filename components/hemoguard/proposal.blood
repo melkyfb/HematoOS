@@ -1,0 +1,19 @@
+namespace hemoguard.proposal
+
+/// A verified provider response can only propose a pending approval.
+/// The active task, provider and snapshot are trusted supervisor state;
+/// proposal metadata never authorizes READY, RUNNING or any effect.
+pub fn pending(record: u64, check: u64, provider: u64, active_provider: u64, task_id: u64, active_task: u64, revision: u64, response_valid: bool) -> u64 {
+    if !response_valid || !hemoguard.supervisor.sealed(record, check) { return 0 }
+    if !hemoguard.supervisor.accepts_proposal(record, provider, active_provider, task_id, active_task, revision) { return 0 }
+    hemoguard.supervisor.transition(record, revision, 4, false, false, false, false)
+}
+
+/// Persistence boundary: only the exact candidate from the current snapshot
+/// may replace it. Caller must serialize writers and durably commit before
+/// publishing any state; even a committed PENDING has no execution rights.
+pub fn commit_pending(current: u64, expected: u64, candidate: u64) -> bool {
+    current == expected && hemoguard.supervisor.valid(current) &&
+        hemoguard.supervisor.state(current) == 2 && candidate != 0 &&
+        candidate == hemoguard.supervisor.transition(current, hemoguard.supervisor.revision(current), 4, false, false, false, false)
+}

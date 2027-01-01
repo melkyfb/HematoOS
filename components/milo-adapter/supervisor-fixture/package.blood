@@ -1,0 +1,5 @@
+Package {
+    name: "supervisorfixture"
+    entry: "supervisorfixture.main"
+    deps: [Dep { name: "miloadapter" }, Dep { name: "hemoguard" }]
+}

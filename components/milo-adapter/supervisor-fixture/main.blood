@@ -1,0 +1,24 @@
+namespace supervisorfixture
+
+/// Synthetic trusted envelope: [persisted record, seal, provider,
+/// task, requested revision, exact Milo response as a string].
+priv fn verify(input: str) -> bool fails { std.json.Bad, std.NotFound } {
+    let doc = std.json.Value.parse(input)?
+    if !doc.is_array() || doc.len() != 6 { return false }
+    let record = doc.at(0)?.as_u64() ?? 0
+    let guard = doc.at(1)?.as_u64() ?? 0
+    let provider = doc.at(2)?.as_u64() ?? 0
+    let task = doc.at(3)?.as_u64() ?? 0
+    let revision = doc.at(4)?.as_u64() ?? 0
+    let response = doc.at(5)?.as_str() ?? ""
+    let next = hemoguard.proposal.pending(record, guard, provider, 1, task, 2, revision, miloadapter.contract.accepts(response))
+    // Fixed test only: the trusted current task is 2, provider 1, rev 8.
+    next == hemoguard.supervisor.snapshot(4, 9) && hemoguard.proposal.commit_pending(record, record, next)
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let bytes = std.sys.Stdio.read_all_bytes(65536) catch { std.sys.IoError { .. } => { return 1 } }
+    if !(verify(bytes.to_str() ?? "") ?? false) { return 1 }
+    std.sys.Stdio.write_out("APPROVAL-PENDING") catch { std.sys.IoError { .. } => { return 1 } }
+    0
+}

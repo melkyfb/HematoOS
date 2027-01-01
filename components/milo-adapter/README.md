@@ -19,3 +19,14 @@ model calls or external effects are used.
 
 The runtime agent lifecycle, task persistence, approval broker and actual Milo
 AgentProvider adapter remain separate implementation steps.
+
+## Supervisor integration fixture
+
+The synthetic reply verifier is now exercised against an independent
+HemoGuard planning snapshot. A valid response can produce only an
+approval-pending successor; stale, wrong-provider, wrong-task, malformed
+and duplicate proposals fail closed. A private Linux file harness uses a
+lock, fsync and atomic replacement to persist the fixed successor, then
+starts a new Blood process to verify replay rejection. The harness is not
+a production store, real worker fence, model gateway or action executor.
+No real Milo run, service, connector, approval or effect occurs.
