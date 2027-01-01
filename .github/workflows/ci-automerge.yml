@@ -1,0 +1,60 @@
+name: CI gated auto-merge
+on:
+  pull_request:
+    paths: ['.github/workflows/ci-automerge.yml', '.github/scripts/ci_automerge.py', '.github/scripts/test_ci_automerge.py']
+  workflow_run:
+    workflows:
+      - HemoFS ATA journal smoke
+      - Milo synthetic contract fixture
+      - Offline release signature fixture
+      - UEFI physical memory smoke
+      - HemoDesktop PS/2 pointer smoke
+      - BIOS diagnostic artifact
+      - UEFI ELF kernel smoke
+      - VirtIO-gpu PCI capability smoke
+      - Native x86-64 prototype
+      - VirtIO-blk HemoFS read smoke
+      - UEFI Blood smoke
+      - UEFI diagnostic artifact
+      - UEFI GOP framebuffer smoke
+      - Portable Blood components
+    types: [completed]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: read
+jobs:
+  policy-tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts -p test_ci_automerge.py
+  merge:
+    if: github.event_name != 'pull_request' && github.repository == 'melkyfb/HematoOS' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: hematoos-ci-automerge-main
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: read
+      checks: read
+      statuses: read
+    steps:
+      # This job runs from main. Never check out PR head, consume PR artifacts,
+      # evaluate PR title/body as code, or expose the token to PR code.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - run: python3 -m unittest discover -s .github/scripts -p test_ci_automerge.py
+      - run: python3 .github/scripts/ci_automerge.py
+        env:
+          GH_TOKEN: ${{ github.token }}
