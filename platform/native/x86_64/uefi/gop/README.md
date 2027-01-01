@@ -16,3 +16,9 @@ general MMIO mapping, support for physical hardware, window manager, or
 complete desktop. No firmware protocol calls after ExitBootServices and no
 real disks. The separate proof retains the existing conservative scalar
 bridge policy rather than changing the kernel boot ABI.
+
+The expanded scene paints a 32 by 24 rectangle containing two overlapping
+opaque window rectangles, counts visible pixels by layer and requires direct
+readback for all 768 writes. Hosted tests exercise clipped hit testing and
+synthetic button-down focus. This is not an input device driver or desktop
+session; no keyboard/mouse event is acquired from hardware.

@@ -20,7 +20,7 @@ mkdir "$scratch/workspace"
 cp -R ../../freestanding/{std,core} firmware "$scratch/workspace/"
 cp -R smoke "$scratch/workspace/gopsmoke"
 mkdir "$scratch/workspace/hemodesktop"
-cp ../../../../../components/hemodesktop/{surface,framebuffer}.blood "$scratch/workspace/hemodesktop/"
+cp ../../../../../components/hemodesktop/{surface,framebuffer,compositor,scene}.blood "$scratch/workspace/hemodesktop/"
 printf '%s\n' 'Package { name: "hemodesktop" }' > "$scratch/workspace/hemodesktop/package.blood"
 printf '%s\n' 'Workspace { members: ["std", "core", "firmware", "hemodesktop", "gopsmoke"] }' > "$scratch/workspace/workspace.blood"
 (
@@ -88,4 +88,4 @@ if [[ $status != 124 ]] || ! printf GOPS | cmp - "$scratch/debug"; then
     if [[ -f "$scratch/debug" ]]; then od -An -tx1 "$scratch/debug" >&2; fi
     exit 1
 fi
-echo 'PASS: OVMF GOP direct framebuffer pixel writes and readback after ExitBootServices'
+echo 'PASS: OVMF GOP pixel readback including 768 composited scene pixels after ExitBootServices'
