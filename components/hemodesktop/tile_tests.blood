@@ -1,0 +1,27 @@
+namespace hemodesktop
+
+test "packed tile samples actual row pixels with clipping" {
+    let top: u64 = 94489280523
+    let bottom: u64 = 188978561057
+    assert tile.sample(0, 0, 0, 0, top, bottom) == 11
+    assert tile.sample(1, 1, 0, 0, top, bottom) == 44
+    assert tile.sample(0, 0, -1, -1, top, bottom) == 44
+    assert tile.sample(1, 0, -1, 0, top, bottom) == 18446744073709551615
+    assert tile.sample(0, 0, 1, 0, top, bottom) == 18446744073709551615
+}
+
+test "compose two real tiles in z order without overwriting a neighboring pixel" {
+    let a_top: u64 = 94489280523
+    let b_top: u64 = 283467841591
+    let a0 = tile.sample(0, 0, 0, 0, a_top, 0)
+    let b0 = tile.sample(0, 0, 1, 0, b_top, 0)
+    let a1 = tile.sample(1, 0, 0, 0, a_top, 0)
+    let b1 = tile.sample(1, 0, 1, 0, b_top, 0)
+    let row = tile.render_pixel(0, 0, a0, 1, b0, 2, 99)
+    let result = tile.render_pixel(row, 1, a1, 1, b1, 2, 99)
+    assert result == 236223201291
+    assert tile.render_pixel(result, 1, a1, 3, b1, 2, 99) == 94489280523
+    assert tile.write_pixel(result, 2, 77) == result
+    assert tile.write_pixel(result, 0, 18446744073709551615) == result
+    assert tile.choose(18446744073709551615, 2, 18446744073709551615, 3, 99) == 99
+}
