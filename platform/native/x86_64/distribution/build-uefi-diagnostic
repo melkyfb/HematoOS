@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Build a standalone verified GPT/ESP QCOW2 image in private scratch only.
+set -euo pipefail
+if [[ $# -ne 1 || -e "$1" || -L "$1" || "$1" == */ ]]; then
+    echo "usage: $0 NEW_OUTPUT_DIRECTORY" >&2
+    exit 2
+fi
+output="$(cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")"
+cd "$(dirname "$0")/.."
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+uefi/verify "$scratch/verified"
+efi="$scratch/verified/BOOTX64.EFI"
+# 96 MiB, GPT ESP at sector 2048, 192512 sectors long. Every operation
+# targets this newly created regular file, never a host block device.
+raw="$scratch/uefi.img"
+truncate -s 96M "$raw"
+sgdisk --clear --new=1:2048:194559 --typecode=1:ef00 --change-name=1:HEMOEFI "$raw"
+sgdisk --verify "$raw"
+esp="$raw@@1048576"
+mformat -i "$esp" -F -T 192512 -H 2048 -v HEMOEFI ::
+mmd -i "$esp" ::/EFI ::/EFI/BOOT
+mcopy -i "$esp" "$efi" ::/EFI/BOOT/BOOTX64.EFI
+mcopy -i "$esp" ::/EFI/BOOT/BOOTX64.EFI "$scratch/readback.efi"
+cmp "$efi" "$scratch/readback.efi"
+sgdisk --verify "$raw"
+mkdir "$scratch/artifact"
+qcow="$scratch/artifact/hematoos-uefi-diagnostic.qcow2"
+qemu-img convert -f raw -O qcow2 -o compat=1.1 "$raw" "$qcow"
+qemu-img check -f qcow2 "$qcow"
+qemu-img compare -f raw -F qcow2 "$raw" "$qcow"
+qemu-img info --output=json -f qcow2 "$qcow" | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["format"]=="qcow2" and "backing-filename" not in x and "full-backing-filename" not in x'
+# Boot the actual distributable QCOW2, not the earlier FAT-directory fixture.
+code=/usr/share/OVMF/OVMF_CODE_4M.fd
+vars=/usr/share/OVMF/OVMF_VARS_4M.fd
+if [[ ! -f "$code" || ! -f "$vars" ]]; then
+    code=/usr/share/OVMF/OVMF_CODE.fd
+    vars=/usr/share/OVMF/OVMF_VARS.fd
+fi
+test -f "$code" && test -f "$vars"
+cp "$vars" "$scratch/vars.fd"
+status=0
+timeout 45s qemu-system-x86_64 -machine q35 -accel tcg -m 128M -nodefaults \
+    -display none -no-reboot -nic none -boot order=c \
+    -drive if=pflash,format=raw,readonly=on,file="$code" \
+    -drive if=pflash,format=raw,file="$scratch/vars.fd" \
+    -drive if=virtio,format=qcow2,readonly=on,file="$qcow" \
+    -debugcon file:"$scratch/debug" || status=$?
+if [[ $status != 124 ]] || ! printf UEBS | cmp - "$scratch/debug"; then
+    echo "Packaged UEFI QCOW2 boot failed: QEMU status $status" >&2
+    if [[ -f "$scratch/debug" ]]; then od -An -tx1 "$scratch/debug" >&2; fi
+    exit 1
+fi
+echo 'PASS: standalone GPT/ESP QCOW2 booted through OVMF and emitted UEBS'
+cp "$efi" "$scratch/artifact/BOOTX64.EFI"
+cp distribution/UEFI.md "$scratch/artifact/README.md"
+{
+    printf 'profile=experimental-uefi-x86_64-diagnostic\n'
+    printf 'hematoos_commit=%s\n' "$(git rev-parse HEAD)"
+    printf 'blood_commit=%s\n' "$(cat blood.rev)"
+    printf 'verification=pe-inspection,esp-readback,qcow2-integrity,actual-ovmf-boot\n'
+    sha256sum "$code" "$vars"
+    qemu-img --version
+    qemu-system-x86_64 --version
+} > "$scratch/artifact/BUILD-MANIFEST.txt"
+(cd "$scratch/artifact" && sha256sum BOOTX64.EFI hematoos-uefi-diagnostic.qcow2 README.md BUILD-MANIFEST.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+mkdir -- "$output"
+cp -- "$scratch/artifact/"* "$output/"
+(cd "$output" && sha256sum -c SHA256SUMS)
+printf 'Verified UEFI diagnostic artifact: %s\n' "$output"
