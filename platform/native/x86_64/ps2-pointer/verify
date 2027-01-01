@@ -18,7 +18,7 @@ export BLOOD_FS_COMPILER="$scratch/blood-fs"
 export BLOOD_STD_STORE=0 PATH="$native/tools/freestanding:$PATH"
 mkdir -p "$scratch/workspace/hemodesktop"
 cp -R "$native/freestanding/"{std,core,x86} "$scratch/workspace/"
-cp "$native/../../../components/hemodesktop/"{package,pointer,compositor,surface}.blood "$scratch/workspace/hemodesktop/"
+cp "$native/../../../components/hemodesktop/"{package,pointer,compositor,surface,events}.blood "$scratch/workspace/hemodesktop/"
 cp -R fixture "$scratch/workspace/pointerfixture"
 printf '%s\n' 'Workspace { members: ["std", "core", "x86", "hemodesktop", "pointerfixture"] }' > "$scratch/workspace/workspace.blood"
 (cd "$scratch/workspace/pointerfixture"; "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$scratch/pointer.elf")

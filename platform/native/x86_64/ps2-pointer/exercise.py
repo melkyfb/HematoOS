@@ -42,7 +42,11 @@ with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=
         expect(b"RMC")
         command("input-send-event", events=[{"type": "btn", "data": {"down": False, "button": "left"}}])
         expect(b"RMCU")
-        print("PASS: real emulated PS/2 motion, press and release change focus exactly once")
+        command("input-send-event", events=[{"type": "key", "data": {"down": True, "key": {"type": "qcode", "data": "a"}}}])
+        expect(b"RMCUK")
+        command("input-send-event", events=[{"type": "key", "data": {"down": False, "key": {"type": "qcode", "data": "a"}}}])
+        expect(b"RMCUKJ")
+        print("PASS: real PS/2 motion, click and keyboard make/break dispatched in FIFO order to focus")
     finally:
         vm.terminate()
         vm.wait(timeout=5)
