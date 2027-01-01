@@ -18,3 +18,9 @@ been installed.
 ## ELF layout regression gate
 
 The static payload uses the same GNU ELF linker as the native BIOS build; PE32+ still uses LLD. The ELF script places any GOT before BSS and refuses a nonempty GOT. A host-side checker verifies the exact RX/RW program headers, initialized word, SHT_NOBITS BSS and byte counts before the EFI image embeds the payload. It also rejects five independent mutations, including a full file-backed RW page (the prior CI failure). The guest's stricter checks and poisoned-then-zeroed verification are unchanged.
+
+## Post-exit owned page root
+
+Four page-table pages are reserved as LoaderData below 128 MiB, independently validated against the live firmware map, and populated only after ExitBootServices. The fixture loads a fresh four-level CR3, disables stale global translations, enables CR0.WP and EFER.NXE, identity maps the bootstrap RAM window, and replaces the 32 MiB large-page mapping with exactly two supervisor pages: RX code and RW/NX data. The rest of that 2 MiB region is unmapped. Blood checks the root, ancestor entries, flags, and guard entry before the separate ELF entry executes. The diagnostic changes to ELFP.
+
+Only the two ELF pages enforce W^X; the remaining bootstrap identity map is still permissive. The fixture refuses unsupported LA57/PCID, lacks its own exception/interrupt tables and does not demonstrate actual fault delivery. It is not production-wide W^X, a general VMM, SMP support or real-hardware validation.

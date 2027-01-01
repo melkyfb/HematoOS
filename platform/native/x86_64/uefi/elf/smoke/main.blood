@@ -1,7 +1,7 @@
 namespace elfsmoke
 
 /// Inspect real firmware descriptors before and after ExitBootServices.
-/// Count conventional candidates but do not claim, map or reclaim RAM.
+/// Validate page-table ownership and exact post-exit mapping permissions.
 /// 2^52 is a conservative representational ceiling, not a CPUID result.
 @overflow(wrap)
 pub fn main() -> u8 {
@@ -15,8 +15,11 @@ pub fn main() -> u8 {
         let stack = firmware.Handoff.stack_base()
         let stack_end = core.boot.page_end(stack, 4, limit)
         if stack == 0 || stack_end == 0 { return 77 }
-        let candidate = loop (i: u64 = 0, found: bool = false, owners: u64 = 0, code_owners: u64 = 0, data_owners: u64 = 0) {
-            if i == count { break found && owners == 1 && code_owners == 1 && data_owners == 1 }
+        let tables = firmware.Handoff.tables_base()
+        let tables_end = core.boot.page_end(tables, 4, limit)
+        if tables == 0 || tables_end == 0 || (tables < stack_end && stack < tables_end) { return 77 }
+        let candidate = loop (i: u64 = 0, found: bool = false, owners: u64 = 0, code_owners: u64 = 0, data_owners: u64 = 0, table_owners: u64 = 0) {
+            if i == count { break found && owners == 1 && code_owners == 1 && data_owners == 1 && table_owners == 1 }
             let kind = firmware.Handoff.descriptor_word(i, 0)
             let base = firmware.Handoff.descriptor_word(i, 1)
             let pages = firmware.Handoff.descriptor_word(i, 2)
@@ -30,13 +33,26 @@ pub fn main() -> u8 {
             if code_overlap && !(kind == 1 && base <= 33554432 && end >= 33558528 && (attrs & 9223372036854775808) == 0) { return 77 }
             let data_overlap = base < 33562624 && 33558528 < end
             if data_overlap && !(kind == 2 && base <= 33558528 && end >= 33562624 && (attrs & 9223372036854775808) == 0) { return 77 }
-            continue(i + 1, found || usable, owners + (if overlap { 1 } else { 0 }), code_owners + (if code_overlap { 1 } else { 0 }), data_owners + (if data_overlap { 1 } else { 0 }))
+            let table_overlap = base < tables_end && tables < end
+            if table_overlap && !(kind == 2 && base <= tables && end >= tables_end && (attrs & 9223372036854775808) == 0) { return 77 }
+            continue(i + 1, found || usable, owners + (if overlap { 1 } else { 0 }), code_owners + (if code_overlap { 1 } else { 0 }), data_owners + (if data_overlap { 1 } else { 0 }), table_owners + (if table_overlap { 1 } else { 0 }))
         }
         if !candidate { return 77 }
         // Negative checks prove the accessor refuses the first invalid record
         // and refuses a field outside its four-entry allowlist.
         if firmware.Handoff.descriptor_word(count, 0) != 18446744073709551615 { return 77 }
         if firmware.Handoff.descriptor_word(0, 4) != 18446744073709551615 { return 77 }
+        if firmware.Handoff.paging(9) != 18446744073709551615 { return 77 }
+        let phase = firmware.Handoff.paging(0)
+        if phase == 0 {
+            if firmware.Handoff.paging(1) != 0 { return 77 }
+            return 85
+        }
+        if phase != 1 || firmware.Handoff.paging(1) != tables || firmware.Handoff.paging(4) != 3 { return 77 }
+        let clean: u64 = 18446744073709551519
+        if (firmware.Handoff.paging(2) & clean) != 33554433 || (firmware.Handoff.paging(3) & clean) != 9223372036888334339 { return 77 }
+        if (firmware.Handoff.paging(5) & clean) != ((tables + 12288) | 3) || (firmware.Handoff.paging(6) & clean) != ((tables + 4096) | 3) || (firmware.Handoff.paging(7) & clean) != ((tables + 8192) | 3) { return 77 }
+        if firmware.Handoff.paging(8) != 0 { return 77 }
         85
     }
 }
