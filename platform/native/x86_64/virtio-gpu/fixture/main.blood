@@ -96,6 +96,7 @@ fn capabilities(base: u64) -> bool needs { x86.Ports } {
 }
 
 pub fn main() -> u8 {
+    if !gpuprobe.features.self_test() { return 70 }
     provide { x86.Ports } {
         let base = discover()
         if base == 0 { return 78 }
