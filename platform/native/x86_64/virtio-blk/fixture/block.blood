@@ -1,6 +1,6 @@
 namespace virtiosmoke.block
 
-/// Fixed transitional QEMU device and a private identity-mapped split ring.
+/// Uniquely discovered transitional QEMU device and a private identity-mapped split ring.
 /// The bounded legacy queue is reset between requests. Only the private
 /// bounded journal/checkpoint and allocation-map fixtures may request OUT or FLUSH.
 @overflow(wrap)
@@ -12,6 +12,24 @@ fn descriptor(index: u64, address: u64, bytes: u32, flags: u16, next: u16) needs
     x86.Mmio.write16(slot + 14, next)
 }
 
+/// QEMU legacy PCI configuration mechanism 1, bus zero only. Probe
+/// all 32 devices and eight functions using read-only config accesses.
+/// No BAR or command register is touched until exactly one matching
+/// transitional block device is found. Ambiguity is a refusal, not a guess.
+@overflow(wrap)
+fn discover() -> u64 needs { x86.Ports } {
+    loop (function_index: u64 = 0, found: u64 = 0) {
+        if function_index == 256 { return found }
+        let config = 2147483648 | (function_index << 8)
+        x86.Ports.out32(3320, config.to_u32())
+        if x86.Ports.in32(3324) == 268507892 {
+            if found != 0 { return 0 }
+            continue(function_index + 1, config)
+        }
+        continue(function_index + 1, found)
+    }
+}
+
 @overflow(wrap)
 fn request(operation: u64, sector: u64, buffer: u64, writable: bool) -> bool needs { x86.Ports, x86.Cpu, x86.Mmio } {
     if operation != 0 && operation != 1 && operation != 4 { return false }
@@ -19,14 +37,14 @@ fn request(operation: u64, sector: u64, buffer: u64, writable: bool) -> bool nee
     if writable && (sector > 14 || (operation == 1 && sector == 0)) { return false }
     if writable && operation != 4 && buffer != 163840 + sector * 512 { return false }
     if writable && !x86.e820.usable(163840, 7680) { return false }
-    x86.Ports.out32(3320, 2147491840)
-    if x86.Ports.in32(3324) != 268507892 { return false }
-    x86.Ports.out32(3320, 2147491856)
+    let config = discover()
+    if config == 0 { return false }
+    x86.Ports.out32(3320, (config | 16).to_u32())
     let bar = x86.Ports.in32(3324)
     if (bar & 1) == 0 || bar > 65500 { return false }
     let io = (bar & 4294967292).to_u16()
     if io < 256 || !x86.e820.usable(3145728, 16384) { return false }
-    x86.Ports.out32(3320, 2147491844)
+    x86.Ports.out32(3320, (config | 4).to_u32())
     let cmd = x86.Ports.in16(3324)
     x86.Ports.out16(3324, cmd | 5)
     if (x86.Ports.in16(3324) & 5) != 5 { return false }

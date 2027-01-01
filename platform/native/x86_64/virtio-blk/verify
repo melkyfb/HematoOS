@@ -59,6 +59,14 @@ for image in valid corrupt; do
     boot "$marker" 233 -drive file="$tmp/$image.img",format=raw,if=none,id=fixture,readonly=on \
         -device virtio-blk-pci,drive=fixture,disable-modern=on,addr=04.0
 done
+# The exact device BDF is not part of the fixture contract. Two matching
+# devices must fail closed before any device register is programmed.
+boot V 233 -drive file="$tmp/valid.img",format=raw,if=none,id=relocated,readonly=on \
+    -device virtio-blk-pci,drive=relocated,disable-modern=on,addr=06.0
+boot N 233 -drive file="$tmp/valid.img",format=raw,if=none,id=first,readonly=on \
+    -device virtio-blk-pci,drive=first,disable-modern=on,addr=04.0 \
+    -drive file="$tmp/corrupt.img",format=raw,if=none,id=second,readonly=on \
+    -device virtio-blk-pci,drive=second,disable-modern=on,addr=06.0
 sha256sum -c "$tmp/hashes"
 
 python3 - "$tmp" <<'PY'
@@ -75,6 +83,15 @@ wal_boot() {
     boot "$marker" "$mode" -drive file="$image",format=raw,if=none,id=fixture,cache=writeback \
         -device virtio-blk-pci,drive=fixture,disable-modern=on,addr=04.0
 }
+# With two writable devices, even the journal writer must refuse to select
+# a volume. Check both full images remain byte-for-byte unchanged.
+cp "$tmp/wal.img" "$tmp/ambiguous.img"
+sha256sum "$tmp/wal.img" "$tmp/ambiguous.img" > "$tmp/ambiguous.sha"
+boot F 1 -drive file="$tmp/wal.img",format=raw,if=none,id=first,cache=writeback \
+    -device virtio-blk-pci,drive=first,disable-modern=on,addr=04.0 \
+    -drive file="$tmp/ambiguous.img",format=raw,if=none,id=second,cache=writeback \
+    -device virtio-blk-pci,drive=second,disable-modern=on,addr=06.0
+sha256sum -c "$tmp/ambiguous.sha"
 # This writable path must not issue any OUT to a read-only device.
 sha256sum "$tmp/wal.img" > "$tmp/old.sha"
 boot F 1 -drive file="$tmp/wal.img",format=raw,if=none,id=fixture,readonly=on \
