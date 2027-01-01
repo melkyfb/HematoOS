@@ -31,33 +31,35 @@ pub fn main() -> u8 {
             Kernel.write(4202529, 83)
             Kernel.write(4202530, 82)
             if Kernel.io(6, 1, 4202528, 3) != 3 { return 63 }
+            if Kernel.io(8, 5, 4202528, 3) != 18446744073709551613 { return 75 }
             if Kernel.io(8, 0, 4202528, 65) != 18446744073709551526 { return 64 }
             loop (i: u64 = 0) {
                 if i == 4 { break }
                 Kernel.write(4202528, i.to_u8())
-                if Kernel.io(8, 0, 4202528, 3) != 3 { return 65 }
+                if Kernel.io(8, 3, 4202528, 3) != 3 { return 65 }
                 continue(i + 1)
             }
-            if Kernel.io(8, 0, 4202528, 3) != 18446744073709551605 { return 66 }
+            if Kernel.io(8, 3, 4202528, 3) != 18446744073709551605 { return 66 }
             if Kernel.call(2, 77) != 0 { return 52 }
             if Kernel.call(2, 78) != 18446744073709551605 { return 53 }
         } else if pid == 3 {
-            if Kernel.io(9, 0, 4202592, 2) != 18446744073709551526 { return 67 }
+            if Kernel.io(9, 4, 4202592, 3) != 18446744073709551613 { return 76 }
+            if Kernel.io(9, 2, 4202592, 2) != 18446744073709551526 { return 67 }
             loop (i: u64 = 0) {
                 if i == 4 { break }
-                if Kernel.io(9, 0, 4202592, 3) != 3 || Kernel.read(4202592) != i.to_u8() { return 68 }
+                if Kernel.io(9, 2, 4202592, 3) != 3 || Kernel.read(4202592) != i.to_u8() { return 68 }
                 if Kernel.read(4202593) != 83 || Kernel.read(4202594) != 82 { return 69 }
                 continue(i + 1)
             }
-            if Kernel.io(9, 0, 4202592, 3) != 18446744073709551605 { return 70 }
+            if Kernel.io(9, 2, 4202592, 3) != 18446744073709551605 { return 70 }
             if Kernel.call(3, 0) != 77 || Kernel.call(3, 0) != 0 { return 54 }
         } else if pid == 6 {
             Kernel.write(4202528, 81)
             Kernel.write(4202591, 82)
-            if Kernel.io(8, 0, 4202528, 64) != 64 { return 71 }
+            if Kernel.io(8, 5, 4202528, 64) != 64 { return 71 }
             if Kernel.call(2, 81) != 0 || receive() != 82 { return 56 }
         } else if pid == 5 {
-            if receive() != 81 || Kernel.io(9, 0, 4202528, 64) != 64 { return 57 }
+            if receive() != 81 || Kernel.io(9, 6, 4202528, 64) != 64 { return 57 }
             if Kernel.read(4202528) != 81 || Kernel.read(4202591) != 82 { return 72 }
             if Kernel.call(2, 82) != 0 { return 73 }
         } else {
