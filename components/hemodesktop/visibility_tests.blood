@@ -25,3 +25,22 @@ test "visibility changes preserve capture and reject malformed masks" {
     assert visibility.color(scene, 4, 8, 8, 0) == 18446744073709551615
     assert window_render.decorate(scene, 2, 8, 8, 0) == 18446744073709551615
 }
+
+test "hidden windows never receive pointer or keyboard input" {
+    let scene = window.initial()
+    let hidden = visibility.minimize(scene, 3, 2)
+    let background = window.update_visible(scene, hidden, 40, 16, true)
+    assert window.focus(background) == 0 && window.capture(background) == 0
+    let release = window.update_visible(background, hidden, 40, 16, false)
+    let raised = window.update_visible(release, hidden, 26, 14, true)
+    assert window.focus(raised) == 1 && window.capture(raised) == 0
+    let idle = window.update_visible(raised, hidden, 26, 14, false)
+    assert window.cycle_visible(idle, hidden) == idle
+    let press = window.update_visible(idle, hidden, 8, 6, true)
+    assert window.capture(press) == 1
+    assert window.update_visible(press, 2, 12, 9, true) == 0
+    assert window.cycle_visible(press, 3) == press
+    let none = window.cycle_visible(idle, 0)
+    assert window.valid(none) && window.focus(none) == 0
+    assert window.cycle_visible(none, 4) == 0
+}

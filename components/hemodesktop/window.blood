@@ -39,11 +39,16 @@ fn contains(state: u64, id: u64, x: u64, y: u64) -> bool {
 }
 
 pub fn hit(state: u64, x: u64, y: u64) -> u64 {
-    if !valid(state) || x >= 64 || y >= 48 { return 0 }
+    hit_visible(state, 3, x, y)
+}
+
+/// Hit testing uses only the visible layers, preserving their z-order.
+pub fn hit_visible(state: u64, mask: u64, x: u64, y: u64) -> u64 {
+    if !valid(state) || mask > 3 || x >= 64 || y >= 48 { return 0 }
     let first = front(state)
-    if contains(state, first, x, y) { return first }
+    if (mask & first) != 0 && contains(state, first, x, y) { return first }
     let second = if first == 1 { 2 } else { 1 }
-    if contains(state, second, x, y) { second } else { 0 }
+    if (mask & second) != 0 && contains(state, second, x, y) { second } else { 0 }
 }
 
 @overflow(wrap)
@@ -58,7 +63,14 @@ fn position(pointer: u64, grab: u64, limit: u64) -> u64 {
 /// Return zero for malformed state or coordinate; the caller retains old state.
 @overflow(wrap)
 pub fn update(state: u64, x: u64, y: u64, down: bool) -> u64 {
-    if !valid(state) || x >= 64 || y >= 48 { return 0 }
+    update_visible(state, 3, x, y, down)
+}
+
+/// The caller must preserve the visibility mask during a captured gesture.
+@overflow(wrap)
+pub fn update_visible(state: u64, mask: u64, x: u64, y: u64, down: bool) -> u64 {
+    if !valid(state) || mask > 3 || x >= 64 || y >= 48 { return 0 }
+    if capture(state) != 0 && (mask & capture(state)) == 0 { return 0 }
     let ax = left(state, 1)
     let ay = top(state, 1)
     let bx = left(state, 2)
@@ -71,7 +83,7 @@ pub fn update(state: u64, x: u64, y: u64, down: bool) -> u64 {
         return pack(ax, ay, bx, by, raised, focused, 0, false, 0, 0)
     }
     if !held(state) {
-        let target = hit(state, x, y)
+        let target = hit_visible(state, mask, x, y)
         if target == 0 { return pack(ax, ay, bx, by, raised, 0, 0, true, 0, 0) }
         if y - top(state, target) < 4 {
             return pack(ax, ay, bx, by, target, target, target, true, x - left(state, target), y - top(state, target))
@@ -89,10 +101,15 @@ pub fn update(state: u64, x: u64, y: u64, down: bool) -> u64 {
 
 /// Keyboard focus navigation never steals an active pointer gesture.
 pub fn cycle_focus(state: u64) -> u64 {
-    if !valid(state) { return 0 }
+    cycle_visible(state, 3)
+}
+
+pub fn cycle_visible(state: u64, mask: u64) -> u64 {
+    if !valid(state) || mask > 3 { return 0 }
     if held(state) { return state }
+    if mask == 0 { return pack(left(state, 1), top(state, 1), left(state, 2), top(state, 2), front(state), 0, 0, false, 0, 0) }
     let current = focus(state)
-    let target = if current == 0 { front(state) } else if current == 1 { 2 } else { 1 }
+    let target = if mask != 3 { mask } else if current == 0 { front(state) } else if current == 1 { 2 } else { 1 }
     pack(left(state, 1), top(state, 1), left(state, 2), top(state, 2), target, target, 0, false, 0, 0)
 }
 
