@@ -4,8 +4,9 @@ namespace smoke
 /// from the QEMU debug device instead of being compile-time constants.
 @overflow(wrap)
 pub fn main() -> u8 {
-    provide { x86.Ports } {
+    provide { x86.Ports, x86.Mmio } {
         let state = x86.Ports.in8(233).to_u64()
+        if state >= 10 && state <= 20 { return service_fixture(state) }
         let durable = hemofs.journal.advance(state, 6)
         if !hemofs.journal.may_ack(durable) { return 70 }
         if hemofs.journal.may_reuse_log(durable) { return 76 }
@@ -22,4 +23,34 @@ pub fn main() -> u8 {
         if hemoguard.task.transition_allowed(9, 6, true, true, true, true) { return 82 }
         75
     }
+}
+
+/// Independent native service boundary: only a fixed private word can be
+/// observed or changed, and any write requires a separately verified approval.
+fn service_fixture(mode: u64) -> u8 needs { x86.Mmio } {
+    let address: u64 = 3932160
+    if !x86.e820.usable(address, 4096) { return 70 }
+    x86.Mmio.write64(address, 7)
+    let grant_service: u64 = if mode == 10 { 1 } else { 2 }
+    let rights: u64 = if mode == 10 || mode == 16 { 1 } else { 2 }
+    let generation: u64 = if mode == 15 { 3 } else { 4 }
+    let expires: u64 = if mode == 18 { 50 } else { 80 }
+    let provider: u64 = if mode == 12 { 8 } else { 7 }
+    let service_id: u64 = if mode == 13 { 3 } else { grant_service }
+    let operation: u64 = if mode == 20 { 3 } else { grant_service }
+    let resource: u64 = if mode == 14 { 98 } else { 99 }
+    let version: u64 = if mode == 19 { 11 } else { 10 }
+    let approved = mode != 10 && mode != 17
+    let allowed = hemoguard.routes.allowed(1, 7, grant_service, 99, 10, rights, generation, expires,
+        1, provider, service_id, operation, resource, version, 4, 50, approved)
+    if !allowed {
+        if mode <= 11 || x86.Mmio.read64(address) != 7 { return 70 }
+        return 68
+    }
+    if mode == 10 && service_id == 1 && operation == 1 && x86.Mmio.read64(address) == 7 { return 82 }
+    if mode == 11 && service_id == 2 && operation == 2 {
+        x86.Mmio.write64(address, 42)
+        if x86.Mmio.read64(address) == 42 { return 87 }
+    }
+    70
 }

@@ -1,0 +1,22 @@
+namespace hemoguard.routes
+
+/// Private service/operation selectors, not a stable syscall or wire ABI.
+/// Index metadata read requires READ; synthetic draft creation requires WRITE.
+/// Unknown combinations (including execute/delegate) are not routable.
+pub fn required(service_id: u64, operation: u64) -> u64 {
+    if service_id == 1 && operation == 1 { return 1 }
+    if service_id == 2 && operation == 2 { return 2 }
+    0
+}
+
+/// The grant and actor identities come from trusted broker state. A request
+/// carries only a typed selector and scoped resource/version. A grant is not
+/// itself approval, and neither a model response nor a selector mints rights.
+pub fn allowed(grant_principal: u64, grant_provider: u64, grant_service: u64, grant_resource: u64, grant_version: u64, grant_rights: u64, grant_generation: u64, grant_expires: u64,
+    actor_principal: u64, actor_provider: u64, service_id: u64, operation: u64, resource: u64, version: u64, current_generation: u64, now: u64, approval_ok: bool) -> bool {
+    let right = required(service_id, operation)
+    if right == 0 || grant_provider == 0 || grant_provider != actor_provider || grant_service != service_id { return false }
+    if !hemoguard.authority.scope_matches(grant_principal, grant_resource, grant_version, actor_principal, resource, version) { return false }
+    if !hemoguard.authority.live(grant_generation, current_generation, grant_expires, now) || !hemoguard.authority.permits(grant_rights, right) { return false }
+    right == 1 || approval_ok
+}
