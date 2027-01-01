@@ -260,3 +260,53 @@ sha256sum "$tmp/alloc-torn.img" > "$tmp/alloc-torn.sha"
 for mode in 12 13 14; do wal_boot "$mode" F "$tmp/alloc-torn.img"; done
 sha256sum -c "$tmp/alloc-torn.sha"
 echo 'PASS: restart-persistent two-copy bitmap, initialized data blocks, release/reallocation and torn metadata rejection'
+
+# Exhaustion/reuse and a crash before publishing ownership. Use independent
+# image mutations; never bypass lower-level sector or checksum validation.
+python3 - "$tmp" <<'PY'
+import pathlib,struct,sys,zlib
+root=pathlib.Path(sys.argv[1])
+def snapshot(generation, bitmap):
+    crc=zlib.crc32(struct.pack("<4Q",1,99,generation,bitmap))
+    return struct.pack("<4Q",99,generation,bitmap,crc).ljust(512,b"\0")
+data=bytearray(2**20)
+data[5*512:6*512]=snapshot(9,255)
+data[6*512:7*512]=snapshot(8,127)
+for i in range(8):
+    data[(7+i)*512:(8+i)*512]=struct.pack("<Q",1000+i).ljust(512,b"\0")
+(root/"alloc-full.img").write_bytes(data)
+damaged=bytearray(data)
+damaged[7*512+8]=1
+(root/"alloc-data-corrupt.img").write_bytes(damaged)
+damaged=bytearray(data)
+damaged[6*512:7*512]=snapshot(9,255)
+(root/"alloc-duplicate-generation.img").write_bytes(damaged)
+# Initialized but still unowned data must not be exposed on restart.
+staged=bytearray(2**20)
+staged[5*512:6*512]=snapshot(1,0)
+staged[7*512:8*512]=b"Z"*512
+(root/"alloc-unpublished.img").write_bytes(staged)
+PY
+wal_boot 12 X "$tmp/alloc-full.img"
+sha256sum "$tmp/alloc-full.img" > "$tmp/alloc-full.sha"
+wal_boot 13 F "$tmp/alloc-full.img"
+sha256sum -c "$tmp/alloc-full.sha"
+wal_boot 14 R "$tmp/alloc-full.img"
+wal_boot 12 Y "$tmp/alloc-full.img"
+wal_boot 13 P "$tmp/alloc-full.img"
+wal_boot 12 X "$tmp/alloc-full.img"
+for image in alloc-data-corrupt alloc-duplicate-generation; do
+    sha256sum "$tmp/$image.img" > "$tmp/rejected.sha"
+    wal_boot 12 F "$tmp/$image.img"
+    wal_boot 13 F "$tmp/$image.img"
+    sha256sum -c "$tmp/rejected.sha"
+done
+wal_boot 12 A "$tmp/alloc-unpublished.img"
+wal_boot 13 P "$tmp/alloc-unpublished.img"
+wal_boot 12 B "$tmp/alloc-unpublished.img"
+python3 - "$tmp" <<'PY'
+import pathlib,sys,struct
+data=(pathlib.Path(sys.argv[1])/"alloc-unpublished.img").read_bytes()
+assert data[7*512:8*512]==struct.pack("<Q",1000).ljust(512,b"\0")
+PY
+echo 'PASS: full allocation map, release/reuse, corrupt ownership and unpublished block initialization'
