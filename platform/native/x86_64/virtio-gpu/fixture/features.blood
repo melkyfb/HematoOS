@@ -1,0 +1,41 @@
+namespace gpuprobe.features
+
+/// Mandatory modern transport feature only: VIRTIO_F_VERSION_1 (bit 32).
+/// Do not accept VIRGL, EDID, packed rings, indirect descriptors or any
+/// optional transport/device feature until their implementation is verified.
+pub fn select(offered: u64) -> u64 {
+    if (offered & 4294967296) != 0 { 4294967296 } else { 0 }
+}
+
+/// Return the next status to write, or FAILED (128). The observed byte
+/// must exactly match the preceding write; device NEEDS_RESET/FAILED
+/// aborts. The caller will need bounded MMIO readback and reset handling.
+/// Queue readiness is a trusted future transport result, not a user flag.
+pub fn advance(previous: u64, observed: u64, offered: u64, chosen: u64, queues_ready: bool) -> u64 {
+    if previous != observed || observed > 255 || (observed & 192) != 0 { return 128 }
+    if previous == 0 { return 1 }
+    if previous == 1 { return 3 }
+    if chosen == 0 || chosen != select(offered) { return 128 }
+    if previous == 3 { return 11 }
+    if previous == 11 { return if queues_ready { 15 } else { 128 } }
+    if previous == 15 && queues_ready { return 15 }
+    128
+}
+
+/// Executed in the freestanding discovery fixture, independent of PCI.
+pub fn self_test() -> bool {
+    let version: u64 = 4294967296
+    let offered: u64 = 18446744073709551615
+    select(0) == 0 && select(4294967295) == 0 && select(offered) == version &&
+        advance(0, 0, 0, 0, false) == 1 && advance(1, 1, 0, 0, false) == 3 &&
+        advance(3, 3, offered, version, false) == 11 &&
+        advance(11, 11, offered, version, true) == 15 &&
+        advance(15, 15, offered, version, true) == 15 &&
+        advance(3, 3, 0, version, false) == 128 &&
+        advance(3, 3, offered, version | 1, false) == 128 &&
+        advance(11, 3, offered, version, true) == 128 &&
+        advance(11, 75, offered, version, true) == 128 &&
+        advance(11, 139, offered, version, true) == 128 &&
+        advance(11, 11, offered, version, false) == 128 &&
+        advance(7, 7, offered, version, true) == 128
+}
