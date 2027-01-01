@@ -7,3 +7,7 @@ After successful ExitBootServices, each claim writes diagnostic endpoint canarie
 Run the existing executable `verify` script with the pinned Blood checkout and QEMU/OVMF dependencies described by the repository.
 
 This is a two-slot boot-time proof, not a general allocator. It does not yet establish CPU page-table permissions, protection from DMA, concurrent allocation, frame reclamation from other descriptor types, or support for real hardware. The Blood policy, not the bridge, validates candidate ownership against the firmware map. A failed scrub pins the slot and fails the boot smoke.
+
+## Eight-frame extent
+
+The original two-slot milestone is superseded by the PMM8 fixture. Blood selects a 256 KiB aligned extent fully covered by exactly one conventional descriptor, rejects any conflicting overlap, and uses the portable extent/bitmap policy to claim the first eight frames. The bridge accepts a single pool registration only after firmware exit, restricts all accesses to its first 32 KiB, pins each claimed frame before scrubbing, and only clears its bit after full release readback. The test exhausts the eight slots, verifies unique markers, recycles a hole, checks neighbor isolation and retires every frame. The other 56 pages are not claimed or exposed. This remains a bounded single-CPU test, not a production allocator or paging implementation.
