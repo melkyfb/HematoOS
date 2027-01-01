@@ -1,0 +1,29 @@
+namespace hemodesktop
+
+test "standard mouse packets reject invalid sync and overflow" {
+    assert pointer.valid(8, 0, 0)
+    assert pointer.valid(57, 255, 128)
+    assert !pointer.valid(0, 0, 0)
+    assert !pointer.valid(72, 1, 0)
+    assert !pointer.valid(136, 1, 0)
+    assert !pointer.valid(264, 1, 0)
+    assert !pointer.valid(8, 256, 0)
+}
+test "pointer motion saturates rather than wrapping" {
+    assert pointer.axis(16, 64, false, 20, false) == 36
+    assert pointer.axis(16, 64, true, 248, false) == 8
+    assert pointer.axis(16, 64, true, 0, false) == 0
+    assert pointer.axis(63, 64, false, 255, false) == 63
+    assert pointer.axis(12, 48, false, 10, true) == 2
+    assert pointer.axis(12, 48, true, 246, true) == 22
+    assert pointer.axis(64, 64, false, 0, false) == 18446744073709551615
+    assert pointer.axis(0, 0, false, 0, false) == 18446744073709551615
+    assert pointer.axis(18446744073709551614, 18446744073709551615, false, 255, false) == 18446744073709551614
+}
+test "only a new press changes focus" {
+    assert pointer.focus(1, 2, false, false) == 1
+    assert pointer.focus(1, 2, false, true) == 2
+    assert pointer.focus(2, 1, true, true) == 2
+    assert pointer.focus(2, 1, true, false) == 2
+    assert pointer.focus(2, 0, false, true) == 0
+}

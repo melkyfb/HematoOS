@@ -1,0 +1,73 @@
+namespace pointerfixture.controller
+
+@overflow(wrap)
+fn input_ready() -> bool needs { x86.Ports, x86.Cpu } {
+    loop (i: u64 = 0) {
+        if i == 1000000 { return false }
+        if (x86.Ports.in8(100) & 2) == 0 { return true }
+        x86.Cpu.pause()
+        continue(i + 1)
+    }
+}
+
+fn command(value: u8) -> bool needs { x86.Ports, x86.Cpu } {
+    if !input_ready() { return false }
+    x86.Ports.out8(100, value)
+    true
+}
+fn data(value: u8) -> bool needs { x86.Ports, x86.Cpu } {
+    if !input_ready() { return false }
+    x86.Ports.out8(96, value)
+    true
+}
+
+/// Return a byte from the selected controller source; 256 means timeout.
+@overflow(wrap)
+fn receive(aux: bool) -> u64 needs { x86.Ports, x86.Cpu } {
+    loop (i: u64 = 0) {
+        if i == 100000000 { return 256 }
+        let status = x86.Ports.in8(100)
+        if (status & 1) != 0 {
+            let value = x86.Ports.in8(96)
+            if (status & 192) == 0 && ((status & 32) != 0) == aux { return value.to_u64() }
+        }
+        x86.Cpu.pause()
+        continue(i + 1)
+    }
+}
+
+fn mouse_command(value: u8) -> bool needs { x86.Ports, x86.Cpu } {
+    command(212) && data(value) && receive(true) == 250
+}
+
+/// Dedicated BIOS/QEMU polling fixture. Disable keyboard and both IRQs;
+/// no shared controller or interrupt handler may consume bytes concurrently.
+@overflow(wrap)
+pub fn init() -> bool needs { x86.Ports, x86.Cpu } {
+    if !command(173) || !command(167) { return false }
+    loop (i: u64 = 0) {
+        if (x86.Ports.in8(100) & 1) == 0 { break }
+        if i == 32 { return false }
+        x86.Ports.in8(96)
+        continue(i + 1)
+    }
+    if !command(32) { return false }
+    let config = receive(false)
+    if config > 255 || !command(96) || !data(((config & 220) | 16).to_u8()) || !command(168) { return false }
+    mouse_command(246) && mouse_command(244)
+}
+
+@overflow(wrap)
+pub fn packet() -> u64 needs { x86.Ports, x86.Cpu } {
+    loop (attempt: u64 = 0) {
+        if attempt == 16 { return 0 }
+        let first = receive(true)
+        if first > 255 { return 0 }
+        if (first & 8) == 0 { continue(attempt + 1) }
+        let x = receive(true)
+        let y = receive(true)
+        if x > 255 || y > 255 { return 0 }
+        if !hemodesktop.pointer.valid(first, x, y) { continue(attempt + 1) }
+        return first | (x << 8) | (y << 16)
+    }
+}
