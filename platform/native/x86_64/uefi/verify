@@ -77,8 +77,11 @@ timeout 45s qemu-system-x86_64 -machine q35 -accel tcg -m 128M -nodefaults \
     -display none -no-reboot -nic none -boot order=c \
     -drive if=pflash,format=raw,readonly=on,file="$code" \
     -drive if=pflash,format=raw,file="$scratch/vars.fd" \
-    -drive if=virtio,format=raw,file="fat:ro:$scratch/esp" \
+    -drive if=virtio,format=raw,readonly=on,file="fat:ro:$scratch/esp" \
     -debugcon file:"$scratch/debug" || status=$?
-[[ $status == 124 ]]
-printf UEBS | cmp - "$scratch/debug"
+if [[ $status != 124 ]] || ! printf UEBS | cmp - "$scratch/debug"; then
+    echo "UEFI smoke failed: QEMU status $status; synthetic diagnostic bytes:" >&2
+    if [[ -f "$scratch/debug" ]]; then od -An -tx1 "$scratch/debug" >&2; fi
+    exit 1
+fi
 echo 'PASS: OVMF ExitBootServices followed by Blood execution in PE32+'
