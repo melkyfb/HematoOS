@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Build and test disposable BIOS diagnostics; never install to an existing disk.
+set -euo pipefail
+if [[ $# -ne 1 ]]; then
+    echo "usage: $0 NEW_OUTPUT_DIRECTORY" >&2
+    exit 2
+fi
+# Resolve the caller's output before changing directories. Require a new name.
+if [[ -e "$1" || -L "$1" || "$1" == */ ]]; then
+    echo "Output must be a new directory, not an existing file or symlink" >&2
+    exit 2
+fi
+output="$(cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")"
+cd "$(dirname "$0")/.."
+: "${BLOOD_SOURCE:?set BLOOD_SOURCE to a clean checkout of melkyfb/blood}"
+source_dir=$(cd "$BLOOD_SOURCE" && pwd -P)
+pin=$(cat blood.rev)
+[[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+if [[ $(git -C "$source_dir" rev-parse HEAD) != "$pin" ]] ||
+   [[ -n $(git -C "$source_dir" status --porcelain --untracked-files=normal) ]]; then
+    echo "Expected clean Blood checkout at $pin" >&2
+    exit 1
+fi
+unset BLOOD_TOOLCHAIN BLOOD_DB BLOOD_STD_STORE BLOOD_FS_USER BLOOD_FS_LD_SCRIPT
+unset BLOOD_REBOOT_TEST
+export BLOOD_JOBS=${BLOOD_JOBS:-2}
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+export BLOOD_FS_COMPILER="$scratch/blood-fs"
+(cd "$source_dir" && blood build --dev blood.drive.main -o "$BLOOD_FS_COMPILER")
+export BLOOD_STD_STORE=0 PATH="$PWD/tools/freestanding:$PATH"
+(cd freestanding/shell && "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$scratch/shell.elf")
+for app in hello answer; do
+    (cd "freestanding/$app" && BLOOD_FS_USER=1 "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$scratch/$app.elf")
+done
+for elf in "$scratch/"*.elf; do
+    undefined=$(nm -u "$elf")
+    [[ -z "$undefined" ]] || { echo "Unresolved ELF symbols in $elf" >&2; exit 1; }
+done
+disk "$scratch/shell.elf" "$scratch/boot.img"
+volume "$scratch/data.img" --program "$scratch/hello.elf" --elf "answer=$scratch/answer.elf"
+# The keyboard and persistence tests intentionally change the data image.
+# Test copies only, leaving the distributable raw images pristine.
+cp -- "$scratch/boot.img" "$scratch/test-boot.img"
+cp -- "$scratch/data.img" "$scratch/test-data.img"
+timeout 120s keyboard-test "$scratch/test-boot.img" "$scratch/test-data.img"
+BLOOD_REBOOT_TEST=1 timeout 45s keyboard-test "$scratch/test-boot.img" "$scratch/test-data.img"
+mkdir "$scratch/artifact"
+for image in boot data; do
+    qcow="$scratch/artifact/hematoos-$image.qcow2"
+    qemu-img convert -f raw -O qcow2 -o compat=1.1 "$scratch/$image.img" "$qcow"
+    qemu-img check -f qcow2 "$qcow"
+    qemu-img compare -f raw -F qcow2 "$scratch/$image.img" "$qcow"
+    qemu-img info --output=json -f qcow2 "$qcow" | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["format"] == "qcow2" and "backing-filename" not in x and "full-backing-filename" not in x'
+done
+cp distribution/README.md "$scratch/artifact/README.md"
+{
+    printf 'profile=legacy-bios-x86_64-diagnostic\n'
+    printf 'hematoos_commit=%s\n' "$(git rev-parse HEAD)"
+    printf 'hematoos_worktree=%s\n' "$(if [[ -z $(git status --porcelain --untracked-files=no) ]]; then echo clean; else echo modified; fi)"
+    printf 'blood_commit=%s\n' "$pin"
+    printf 'blood_compiler_sha256=%s\n' "$(sha256sum "$BLOOD_FS_COMPILER" | cut -d ' ' -f 1)"
+    blood --version
+    llvm-link --version
+    qemu-img --version
+    qemu-system-x86_64 --version
+    printf 'verification=raw-shell-and-reboot, qcow2-integrity-and-equivalence\n'
+} > "$scratch/artifact/BUILD-MANIFEST.txt"
+(cd "$scratch/artifact" && sha256sum hematoos-boot.qcow2 hematoos-data.qcow2 README.md BUILD-MANIFEST.txt > SHA256SUMS && sha256sum -c SHA256SUMS)
+# mkdir fails atomically if another file or symlink appeared at the destination.
+mkdir -- "$output"
+cp -- "$scratch/artifact/"* "$output/"
+(cd "$output" && sha256sum -c SHA256SUMS)
+printf 'Verified diagnostic artifact: %s\n' "$output"

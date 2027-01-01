@@ -1,0 +1,40 @@
+name: BIOS diagnostic artifact
+on:
+  pull_request:
+    paths: ['platform/native/x86_64/distribution/**', '.github/workflows/diagnostic-artifact.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: melkyfb/blood
+          ref: cf1c87a1f84fe1280074c271c13d40a515731b34
+          path: toolchain
+          persist-credentials: false
+      - uses: ./toolchain/.github/actions/setup-blood
+        with:
+          version: '0.0.28'
+          cache: 'false'
+      - uses: ./toolchain/.github/actions/install-clang-23
+        with:
+          packages: clang-23 llvm-23
+      - name: Build and test disposable VM images
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils seabios
+          export PATH="/usr/lib/llvm-23/bin:$PATH" BLOOD_SOURCE="$PWD/toolchain"
+          platform/native/x86_64/distribution/build-diagnostic "$PWD/diagnostic-artifacts"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hematoos-x86_64-bios-diagnostic
+          path: diagnostic-artifacts/
+          if-no-files-found: error
+          retention-days: 7
