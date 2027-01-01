@@ -26,6 +26,33 @@ cases = [
     ("torn-commit", valid[:-1] + [tag ^ 1], None),
     ("replacement", [7, 1, a, old, 2, b, wrong, crc(6, 7, 2, wrong) + 1], None),
 ]
+# Each recovered queue is reopened in a fresh process alongside a
+# separately supplied supervisor snapshot. The independent expected queue
+# checks both survivor order and exact revision binding.
+mask = (1 << 64) - 1
+ready = (4 << 8) | 5
+running = (5 << 8) | 6
+both = a | (b << 32)
+def reconciled(record, ticket, task_id, snapshot, fence, expected):
+    seal = snapshot ^ mask
+    return record + [ticket, task_id, snapshot, seal & 0xffffffff, seal >> 32, fence, expected]
+
+cases += [
+    ("keep-head", reconciled(valid, a, 101, ready, 1, both), b"KEEP"),
+    ("keep-tail", reconciled(valid, b, 102, ready, 1, both), b"KEEP"),
+    ("retire-head", reconciled(valid, a, 101, running, 1, b), b"RETIRE"),
+    ("retire-tail", reconciled(valid, b, 102, running, 1, a), b"RETIRE"),
+    ("uncommitted-retire", reconciled(valid[:-1] + [0], a, 101, running, 1, 0), b"RETIRE"),
+    ("uncommitted-missing-ticket", reconciled(valid[:-1] + [0], b, 102, ready, 1, a), None),
+    ("unfenced", reconciled(valid, a, 101, running, 0, b), None),
+    ("mismatched-id", reconciled(valid, a, 102, running, 1, b), None),
+    ("older-record", reconciled(valid, a, 101, (3 << 8) | 5, 1, both), None),
+    ("contradictory-record", reconciled(valid, a, 101, (4 << 8) | 6, 1, b), None),
+    ("wrong-survivor", reconciled(valid, a, 101, running, 1, a), None),
+]
+torn = reconciled(valid, a, 101, running, 1, b)
+torn[11] ^= 1
+cases.append(("torn-task-seal", torn, None))
 for name, values, expected in cases:
     path = root / (name + ".json")
     with path.open("xb") as out:
@@ -38,5 +65,5 @@ for name, values, expected in cases:
         assert proc.returncode != 0 and not proc.stdout, name
     else:
         assert proc.returncode == 0 and proc.stdout == expected, (name, proc.stderr)
-print("PASS: file-backed queue commit recovery without service dispatch")
+print("PASS: file-backed queue commit recovery and fenced task reconciliation without service dispatch")
 PY
