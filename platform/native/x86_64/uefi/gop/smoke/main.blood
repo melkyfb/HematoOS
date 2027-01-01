@@ -1,0 +1,51 @@
+namespace gopsmoke
+
+/// Inspect real firmware descriptors before and after ExitBootServices.
+/// Count conventional candidates but do not claim, map or reclaim RAM.
+/// 2^52 is a conservative representational ceiling, not a CPUID result.
+@overflow(wrap)
+pub fn main() -> u8 {
+    provide { firmware.Handoff } {
+        let bytes = firmware.Handoff.map_bytes()
+        let stride = firmware.Handoff.descriptor_stride()
+        let version = firmware.Handoff.descriptor_version()
+        let count = core.boot.descriptor_count(bytes, stride, version)
+        if bytes > 65536 || count == 0 { return 77 }
+        let limit: u64 = 4503599627370496
+        let candidate = loop (i: u64 = 0, found: bool = false) {
+            if i == count { break found }
+            let kind = firmware.Handoff.descriptor_word(i, 0)
+            let base = firmware.Handoff.descriptor_word(i, 1)
+            let pages = firmware.Handoff.descriptor_word(i, 2)
+            let attrs = firmware.Handoff.descriptor_word(i, 3)
+            if !core.boot.descriptor_valid(kind, base, pages, limit) { return 77 }
+            let usable = core.boot.conventional_candidate(kind, base, pages, attrs, limit)
+            continue(i + 1, found || usable)
+        }
+        if !candidate { return 77 }
+        // Negative checks prove the accessor refuses the first invalid record
+        // and refuses a field outside its four-entry allowlist.
+        if firmware.Handoff.descriptor_word(count, 0) != 18446744073709551615 { return 77 }
+        if firmware.Handoff.descriptor_word(0, 4) != 18446744073709551615 { return 77 }
+        let fb = firmware.Handoff.gop_word(0)
+        let width = firmware.Handoff.gop_word(1)
+        let height = firmware.Handoff.gop_word(2)
+        let pitch = firmware.Handoff.gop_word(3)
+        let length = firmware.Handoff.gop_word(4)
+        let format = firmware.Handoff.gop_word(5)
+        let phase = firmware.Handoff.gop_word(6)
+        if !hemodesktop.framebuffer.valid(fb, width, height, pitch, length, format, limit) { return 77 }
+        if width < 2 || height < 2 || firmware.Handoff.gop_word(7) != 18446744073709551615 { return 77 }
+        let red = hemodesktop.framebuffer.rgb(format, 255, 0, 0)
+        let green = hemodesktop.framebuffer.rgb(format, 0, 255, 0)
+        if phase == 0 {
+            if firmware.Handoff.gop_paint(0, red) != 0 { return 77 }
+            return 85
+        }
+        if phase != 1 { return 77 }
+        let last = hemodesktop.framebuffer.pixel_address(fb, width, height, pitch, length, format, limit, width - 1, height - 1)
+        if last == 0 || firmware.Handoff.gop_paint(2, red) != 0 || firmware.Handoff.gop_paint(length, green) != 0 { return 77 }
+        if firmware.Handoff.gop_paint(0, red) != 1 || firmware.Handoff.gop_paint(last - fb, green) != 1 { return 77 }
+        85
+    }
+}
