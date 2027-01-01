@@ -1,0 +1,40 @@
+name: UEFI diagnostic artifact
+on:
+  pull_request:
+    paths: ['platform/native/x86_64/uefi/verify', 'platform/native/x86_64/uefi/bridge.S', 'platform/native/x86_64/uefi/smoke/**', 'platform/native/x86_64/uefi/firmware/**', 'platform/native/x86_64/distribution/build-uefi-diagnostic', 'platform/native/x86_64/distribution/UEFI.md', 'platform/native/x86_64/blood.rev', '.github/workflows/uefi-diagnostic-artifact.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ovmf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: melkyfb/blood
+          ref: cf1c87a1f84fe1280074c271c13d40a515731b34
+          path: toolchain
+          persist-credentials: false
+      - uses: ./toolchain/.github/actions/setup-blood
+        with:
+          version: '0.0.28'
+          cache: 'false'
+      - uses: ./toolchain/.github/actions/install-clang-23
+        with:
+          packages: clang-23 llvm-23 lld-23
+      - name: Package and boot verified UEFI QCOW2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf qemu-utils gdisk mtools
+          export PATH="/usr/lib/llvm-23/bin:$PATH" BLOOD_SOURCE="$PWD/toolchain"
+          platform/native/x86_64/distribution/build-uefi-diagnostic "$PWD/uefi-artifacts"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hematoos-x86_64-uefi-diagnostic
+          path: uefi-artifacts/
+          if-no-files-found: error
+          retention-days: 7

@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # Experimental scalar Blood IR -> COFF -> EFI application -> OVMF smoke.
 set -euo pipefail
+# Optional export is only produced on successful verification.
+if (( $# > 1 )); then echo "usage: $0 [NEW_EXPORT_DIRECTORY]" >&2; exit 2; fi
+export_dir=
+if (( $# == 1 )); then
+    if [[ -e "$1" || -L "$1" || "$1" == */ ]]; then
+        echo 'Expected a fresh export directory' >&2
+        exit 2
+    fi
+    export_dir="$(cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")"
+fi
 export LC_ALL=C
 cd "$(dirname "$0")"
 : "${BLOOD_SOURCE:?set BLOOD_SOURCE to a clean checkout of melkyfb/blood}"
@@ -12,7 +22,19 @@ pin=$(cat ../blood.rev)
 unset BLOOD_TOOLCHAIN BLOOD_DB BLOOD_STD_STORE BLOOD_FS_USER BLOOD_FS_LD_SCRIPT
 export BLOOD_JOBS=${BLOOD_JOBS:-2}
 scratch=$(mktemp -d)
-trap 'rm -rf -- "$scratch"' EXIT
+cleanup() {
+    local status=$1
+    trap - EXIT
+    if (( status == 0 )) && [[ -n "$export_dir" ]]; then
+        if ! mkdir -- "$export_dir" ||
+           ! cp -- "$scratch/esp/EFI/BOOT/BOOTX64.EFI" "$export_dir/BOOTX64.EFI"; then
+            status=1
+        fi
+    fi
+    rm -rf -- "$scratch"
+    exit "$status"
+}
+trap 'cleanup $?' EXIT
 export BLOOD_FS_COMPILER="$scratch/blood-fs"
 (cd "$source_dir"; blood build --dev blood.drive.main -o "$BLOOD_FS_COMPILER")
 export BLOOD_STD_STORE=0 PATH="$(cd ../tools/freestanding && pwd):$PATH"
