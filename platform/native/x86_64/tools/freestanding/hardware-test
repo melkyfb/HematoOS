@@ -138,6 +138,17 @@ sed '/^    call blood_entry$/a\
 disk "$tmp/guard.elf" "$tmp/guard.img"
 boot 233 $'HEAPVMA\x02!\x0e' guard
 
+# A sealed page is present, supervisor-only, and read-only with CR0.WP.
+# Report the raw fault error code, not just the vector or a timeout.
+mkdir "$tmp/ro-tool"
+cp "$here"/{blood-freestanding-ld,kernel.ld,x86_64.ll,user.S,process.S,messages.S,vfs.S} "$tmp/ro-tool/"
+sed '/^fatal:$/a\
+    mov 8(%rsp), %rax\
+    outb %al, $0xe9' "$here/start.S" > "$tmp/ro-tool/start.S"
+(cd freestanding/system; PATH="$tmp/ro-tool:$PATH" "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/ro.elf")
+disk "$tmp/ro.elf" "$tmp/ro.img"
+boot 242 $'R\x03!\x0e' ro
+
 test -z "$(nm -u "$tmp/edu.elf")"
 disk --edu "$tmp/edu.elf" "$tmp/edu.img"
 args+=(-machine pc)
