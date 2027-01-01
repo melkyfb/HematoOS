@@ -25,9 +25,40 @@ fn ready(data: bool) -> bool needs { x86.Ports, x86.Cpu } {
     }
 }
 
+/// Read the selected disk's LBA28 capacity without exposing the IDENTIFY
+/// payload or using a caller-owned buffer. Reject absent/non-LBA devices.
+@overflow(wrap)
+pub fn capacity() -> u64 needs { x86.Ports, x86.Cpu } {
+    x86.Ports.out8(502, 176)
+    settle()
+    if !ready(false) { return 0 }
+    x86.Ports.out8(498, 0)
+    x86.Ports.out8(499, 0)
+    x86.Ports.out8(500, 0)
+    x86.Ports.out8(501, 0)
+    x86.Ports.out8(503, 236)
+    settle()
+    if !ready(true) { return 0 }
+    let sectors = loop (word: u64 = 0, total: u64 = 0, supports_lba: bool = false) {
+        if word == 256 {
+            if !supports_lba { break 0 }
+            break total
+        }
+        let value = x86.Ports.in16(496)
+        if word == 49 { continue(word + 1, total, (value & 512) != 0) }
+        if word == 60 { continue(word + 1, value.to_u64(), supports_lba) }
+        if word == 61 { continue(word + 1, total | (value.to_u64() << 16), supports_lba) }
+        continue(word + 1, total, supports_lba)
+    }
+    settle()
+    if !ready(false) || sectors == 0 { return 0 }
+    if sectors > 268435456 { 268435456 } else { sectors }
+}
+
 @overflow(wrap)
 fn transfer(lba: u64, buffer: u64, writing: bool) -> bool needs { x86.Ports, x86.Cpu, x86.Mmio } {
     if lba >= 268435456 || buffer == 0 || (buffer & 1) != 0 || buffer + 512 < buffer { return false }
+    if lba >= capacity() { return false }
     x86.Ports.out8(502, 240 | (lba >> 24).to_u8())
     settle()
     if !ready(false) { return false }

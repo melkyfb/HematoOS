@@ -7,12 +7,17 @@ import struct, sys
 with open(sys.argv[1], "xb") as image:
     image.write(struct.pack("<I", 1096040770))
     image.truncate(2**20)
+    image.seek(2047 * 512)
+    image.write(struct.pack("<H", 43981))
 PY
 (args+=(-drive file="$tmp/ata.img",format=raw,if=ide,index=1); boot 233 A storage)
 python3 - "$tmp/ata.img" <<'PY'
 import pathlib, sys
 data = pathlib.Path(sys.argv[1]).read_bytes()
+assert len(data) == 2**20
 assert data[512:1022] == data[:510] and data[1022:1024] == b'\x34\x12'
+assert data[1024:2047*512] == bytes(2045 * 512)
+assert data[2047*512:] == b'\xcd\xab' + bytes(510)
 PY
 (cd freestanding/persist; "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/persist.elf")
 disk "$tmp/persist.elf" "$tmp/persist.img"
