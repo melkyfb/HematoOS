@@ -77,6 +77,10 @@ process_call:
     swapgs
     mov %rsp, %gs:72
     mov %gs:48, %rsp
+    cmp $18, %rax
+    je vm_page
+    cmp $19, %rax
+    je vm_page
     cmp $10, %rax
     jb 2f
     cmp $17, %rax
@@ -114,6 +118,87 @@ data_base:
     testb $1, 12304(%rax)
     jz bad_buffer
     mov $0x402000, %eax
+    jmp process_return
+
+# Private anonymous-page ABI: map(18) and unmap(19) accept exactly
+# 0x403000 or 0x405000; 0x404000 is an unmapped guard page.
+# Two pre-reserved backing pages per slot; no user physical address.
+vm_page:
+    cmp $0x403000, %rdi
+    je vm_address_ok
+    cmp $0x405000, %rdi
+    jne invalid_word
+vm_address_ok:
+    push %r8
+    push %r9
+    push %r10
+    push %rcx
+    push %rdi
+    mov %gs:56, %r11
+    and $1, %r11d
+    mov %r11, %r8
+    shl $5, %r8
+    mov 0x23000(%r8), %r9
+    shl $1, %r9
+    or %r11, %r9
+    cmp %gs:56, %r9
+    jne vm_invalid
+    cmpq $2, 0x23008(%r8)
+    jne vm_invalid
+    mov %cr3, %r10
+    cmp 0x23108(,%r11,8), %r10
+    jne vm_invalid
+    shl $12, %r11
+    lea 0x3e0000(%r11), %r9
+    cmp $0x405000, %rdi
+    jne vm_slot_ready
+    add $8192, %r9
+    add $16, %r10
+vm_slot_ready:
+    movabs $0x8000000000000007, %r8
+    or %r9, %r8
+    cmp $18, %rax
+    jne vm_unmap
+    cmpq $0, 12312(%r10)
+    jne vm_exists
+    # Scrub through the supervisor identity mapping before publishing PTE.
+    mov %r9, %rdi
+    xor %eax, %eax
+    mov $512, %ecx
+    rep stosq
+    mov %r8, 12312(%r10)
+    mov (%rsp), %rax
+    invlpg (%rax)
+    jmp vm_done
+vm_unmap:
+    mov 12312(%r10), %rax
+    test %rax, %rax
+    jz vm_missing
+    # Hardware may set A/D only; refuse to retire any unexpected mapping.
+    and $-97, %rax
+    cmp %r8, %rax
+    jne vm_invalid
+    movq $0, 12312(%r10)
+    invlpg (%rdi)
+    mov %r9, %rdi
+    xor %eax, %eax
+    mov $512, %ecx
+    rep stosq
+    jmp vm_done
+vm_exists:
+    mov $-17, %rax
+    jmp vm_done
+vm_missing:
+    mov $-2, %rax
+    jmp vm_done
+vm_invalid:
+    mov $-5, %rax
+vm_done:
+    pop %rdi
+    pop %rcx
+    pop %r10
+    pop %r9
+    pop %r8
     jmp process_return
 
 # Require a present, user-writable data page. Subtract before comparing
@@ -214,3 +299,4 @@ process_exit:
     ret
 #include "messages.S"
 #include "vfs.S"
+
