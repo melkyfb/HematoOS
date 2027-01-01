@@ -1,6 +1,6 @@
 namespace virtiosmoke.wal
 
-/// Private four-sector test image: immutable old node, redo, commit, checkpoint.
+/// Private five-sector test image: immutable baseline, reusable redo/commit, two checkpoints.
 @overflow(wrap)
 fn empty_from(address: u64, offset: u64) -> bool needs { x86.Mmio } {
     loop (i: u64 = offset) {
@@ -32,9 +32,10 @@ pub fn run(mode: u8) -> u8 needs { x86.Ports, x86.Cpu, x86.Mmio } {
     let redo: u64 = 164352
     let commit: u64 = 164864
     let home: u64 = 165376
-    if !x86.e820.usable(old, 2048) { return 70 }
+    let next_home: u64 = 165888
+    if !x86.e820.usable(old, 2560) { return 70 }
     if !virtiosmoke.block.read_sector(0, old) || !virtiosmoke.block.read_sector(1, redo) ||
-        !virtiosmoke.block.read_sector(2, commit) || !virtiosmoke.block.read_sector(3, home) { return 70 }
+        !virtiosmoke.block.read_sector(2, commit) || !virtiosmoke.block.read_sector(3, home) || !virtiosmoke.block.read_sector(4, next_home) { return 70 }
     let id = x86.Mmio.read64(old)
     let generation = x86.Mmio.read64(old + 8)
     let keys = x86.Mmio.read64(old + 16)
@@ -50,6 +51,72 @@ pub fn run(mode: u8) -> u8 needs { x86.Ports, x86.Cpu, x86.Mmio } {
         x86.Mmio.read64(commit + 8) == 2 && x86.Mmio.read64(commit + 16) == tag &&
         hemofs.indexblock.recover(id, generation, keys, check, 2, 504631050, redo_check, tag) == 2
 
+    // A second transaction begins only on the verified generation-two
+    // checkpoint with both journal sectors retired. Old mutation modes
+    // cannot run against any generation-three state.
+    let new_keys = hemofs.btree.insert(504631050, 40)
+    if new_keys != 172303322890 { return 70 }
+    let new_check = hemofs.indexblock.checksum(id, 3, new_keys)
+    let new_tag = hemofs.indexblock.commit_tag(id, 3, new_check)
+    let next_empty = empty_from(next_home, 0)
+    let next_valid = third(next_home, new_keys, new_check)
+    let redo3 = third(redo, new_keys, new_check)
+    let seen3 = !next_empty || x86.Mmio.read64(redo + 8) == 3 || x86.Mmio.read64(commit + 8) == 3
+    let committed3 = home_valid && redo3 && empty_from(commit, 24) &&
+        x86.Mmio.read64(commit) == id && x86.Mmio.read64(commit + 8) == 3 &&
+        x86.Mmio.read64(commit + 16) == new_tag &&
+        hemofs.indexblock.recover(id, 2, 504631050, redo_check, 3, new_keys, new_check, new_tag) == 2
+    if mode == 3 && seen3 {
+        if !home_valid { return 70 }
+        if next_valid || committed3 { return 84 }
+        if next_empty && commit_empty { return 78 }
+        return 70
+    }
+    if mode >= 7 {
+        if !home_valid { return 70 }
+        if mode == 7 {
+            if !next_empty || !commit_empty || !empty_from(redo, 0) { return 70 }
+            x86.Mmio.write64(redo, id)
+            x86.Mmio.write64(redo + 8, 3)
+            x86.Mmio.write64(redo + 16, new_keys)
+            x86.Mmio.write64(redo + 24, new_check)
+            if !virtiosmoke.block.write_sector(1, redo) { return 70 }
+            return 68
+        }
+        if mode == 8 {
+            if !next_empty || !commit_empty || !redo3 { return 70 }
+            x86.Mmio.write64(commit, id)
+            x86.Mmio.write64(commit + 8, 3)
+            x86.Mmio.write64(commit + 16, new_tag)
+            if !virtiosmoke.block.write_sector(2, commit) { return 70 }
+            return 67
+        }
+        if mode == 9 {
+            if !next_empty || !committed3 { return 70 }
+            loop (offset: u64 = 0) {
+                if offset == 512 { break }
+                x86.Mmio.write64(next_home + offset, x86.Mmio.read64(redo + offset))
+                continue(offset + 8)
+            }
+            if !virtiosmoke.block.write_sector(4, next_home) || !virtiosmoke.block.read_sector(4, next_home) ||
+                !third(next_home, new_keys, new_check) { return 70 }
+            return 72
+        }
+        if mode == 10 {
+            if !next_valid || !committed3 { return 70 }
+            zero_sector(commit)
+            if !virtiosmoke.block.write_sector(2, commit) || !virtiosmoke.block.read_sector(2, commit) || !empty_from(commit, 0) { return 70 }
+            return 75
+        }
+        if mode == 11 {
+            if !next_valid || !commit_empty || !redo3 { return 70 }
+            zero_sector(redo)
+            if !virtiosmoke.block.write_sector(1, redo) || !virtiosmoke.block.read_sector(1, redo) || !empty_from(redo, 0) { return 70 }
+            return 82
+        }
+        return 70
+    }
+    if seen3 { return 70 }
     if mode == 1 {
         if !home_empty || !empty_from(redo, 0) || !commit_empty { return 70 }
         x86.Mmio.write64(redo, id)
@@ -100,4 +167,11 @@ pub fn run(mode: u8) -> u8 needs { x86.Ports, x86.Cpu, x86.Mmio } {
         return 82
     }
     70
+}
+
+@overflow(wrap)
+fn third(address: u64, keys: u64, check: u64) -> bool needs { x86.Mmio } {
+    empty_from(address, 32) && x86.Mmio.read64(address) == 7 &&
+        x86.Mmio.read64(address + 8) == 3 && x86.Mmio.read64(address + 16) == keys &&
+        x86.Mmio.read64(address + 24) == check && hemofs.indexblock.valid(7, 3, keys, check)
 }

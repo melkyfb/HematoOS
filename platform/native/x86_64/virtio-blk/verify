@@ -158,3 +158,63 @@ damaged[1560] ^= 1
 PY
 wal_boot 3 F "$tmp/retired-corrupt-home.img"
 echo 'PASS: committed replacement checkpointed, verified, and retired in ordered steps'
+
+# Reuse the same durable log sectors for a second transaction, but never
+# overwrite either previous home. Every transition is observed after reboot.
+wal_boot 8 F "$tmp/wal.img"
+wal_boot 9 F "$tmp/wal.img"
+wal_boot 7 D "$tmp/wal.img"
+wal_boot 3 N "$tmp/wal.img"
+python3 - "$tmp" <<'PY'
+import pathlib,struct,sys,zlib
+root = pathlib.Path(sys.argv[1])
+data = bytearray((root/"wal.img").read_bytes())
+crc = lambda *words: zlib.crc32(struct.pack("<"+"Q"*len(words),*words))
+check = crc(1,7,2,504631050)
+data[1024:1536] = struct.pack("<3Q",7,2,crc(2,7,2,check)+1).ljust(512,b"\0")
+(root/"stale-commit.img").write_bytes(data)
+PY
+sha256sum "$tmp/stale-commit.img" > "$tmp/stale.sha"
+wal_boot 3 F "$tmp/stale-commit.img"
+wal_boot 8 F "$tmp/stale-commit.img"
+sha256sum -c "$tmp/stale.sha"
+wal_boot 8 C "$tmp/wal.img"
+wal_boot 3 T "$tmp/wal.img"
+wal_boot 10 F "$tmp/wal.img"
+wal_boot 9 H "$tmp/wal.img"
+wal_boot 3 T "$tmp/wal.img"
+python3 - "$tmp" <<'PY'
+import pathlib,sys
+root = pathlib.Path(sys.argv[1])
+data = bytearray((root/"wal.img").read_bytes())
+assert data[2048:2560] == data[512:1024]
+data[2072] ^= 1
+(root/"third-torn.img").write_bytes(data)
+PY
+wal_boot 3 T "$tmp/third-torn.img"
+wal_boot 10 F "$tmp/third-torn.img"
+wal_boot 11 F "$tmp/wal.img"
+wal_boot 10 K "$tmp/wal.img"
+wal_boot 3 T "$tmp/wal.img"
+wal_boot 11 R "$tmp/wal.img"
+wal_boot 3 T "$tmp/wal.img"
+sha256sum "$tmp/wal.img" > "$tmp/two-transactions.sha"
+for mode in 1 2 4 5 6 7 8 9 10 11; do wal_boot "$mode" F "$tmp/wal.img"; done
+sha256sum -c "$tmp/two-transactions.sha"
+python3 - "$tmp" <<'PY'
+import pathlib,struct,sys,zlib
+root = pathlib.Path(sys.argv[1])
+data = (root/"wal.img").read_bytes()
+crc = lambda *words: zlib.crc32(struct.pack("<"+"Q"*len(words),*words))
+sector = lambda gen,keys: struct.pack("<4Q",7,gen,keys,crc(1,7,gen,keys)).ljust(512,b"\0")
+assert data[:512] == sector(1,1971210)
+assert not any(data[512:1536])
+assert data[1536:2048] == sector(2,504631050)
+assert data[2048:2560] == sector(3,172303322890)
+assert not any(data[2560:])
+damaged = bytearray(data)
+damaged[2072] ^= 1
+(root/"third-retired-corrupt.img").write_bytes(damaged)
+PY
+wal_boot 3 F "$tmp/third-retired-corrupt.img"
+echo 'PASS: two transactions, reused log, preserved homes, stale commit and torn checkpoint isolation'
