@@ -56,14 +56,14 @@ pub fn map_zeroed(address: u64, page: u64) -> bool needs { x86.Mmio, x86.Ring0 }
     true
 }
 
-/// Validate the exact prototype PTE form: address bits 12..51, present and
-/// writable, supervisor-only, with CPU accessed/dirty bits permitted.
+/// Validate the exact prototype PTE form: address bits 12..51, present,
+/// supervisor-only, with optional write and CPU accessed/dirty bits.
 /// A duplicate entry (even a malformed nonpresent alias) vetoes retirement.
 /// This is a bounded single-CPU consistency check, not SMP or tamper proof.
 @overflow(wrap)
 fn pinned_page(pte: u64) -> u64 needs { x86.Mmio } {
     let entry = x86.Mmio.read64(pte)
-    if (entry & 3) != 3 || (entry & 3996) != 0 || (entry >> 52) != 0 { return 0 }
+    if (entry & 1) != 1 || (entry & 3996) != 0 || (entry >> 52) != 0 { return 0 }
     let page = entry & 4503599627366400
     let state = x86.physical.state(page)
     if state == 0 || x86.Mmio.read8(state) != 2 { return 0 }
@@ -72,6 +72,20 @@ fn pinned_page(pte: u64) -> u64 needs { x86.Mmio } {
         if other != pte && (x86.Mmio.read64(other) & 4503599627366400) == page { return 0 }
         continue(other + 8)
     }
+}
+
+/// Remove write permission from one exclusively owned mapping. The parent
+/// window is NX; CR0.WP must enforce read-only permissions even at CPL0.
+@overflow(wrap)
+pub fn seal_readonly(address: u64) -> bool needs { x86.Mmio, x86.Ring0 } {
+    if (x86.Ring0.read_cr0() & 65536) == 0 { return false }
+    let pte = slot(address)
+    if pte == 0 || pinned_page(pte) == 0 { return false }
+    let entry = x86.Mmio.read64(pte)
+    if (entry & 2) == 0 { return false }
+    x86.Mmio.write64(pte, entry & 18446744073709551613)
+    x86.Ring0.invlpg(address)
+    true
 }
 
 /// Return ownership to the caller after flushing the local translation.
@@ -94,6 +108,12 @@ pub fn release_zeroed(address: u64) -> bool needs { x86.Mmio, x86.Ring0 } {
     if pte == 0 { return false }
     let page = pinned_page(pte)
     if page == 0 { return false }
+    // Retire a sealed page only through this privileged, exclusive path.
+    // Re-enable writes while the frame stays pinned; invalidate before scrub.
+    if (x86.Mmio.read64(pte) & 2) == 0 {
+        x86.Mmio.write64(pte, x86.Mmio.read64(pte) | 2)
+        x86.Ring0.invlpg(address)
+    }
     clear_page(address)
     if unmap(address) != page { return false }
     x86.physical.release(page)

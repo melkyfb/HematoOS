@@ -7,6 +7,10 @@ _start:
     call install_segments
     call install_idt
     call enable_nx
+    # Enforce supervisor writes against read-only page mappings.
+    mov %cr0, %rax
+    or $0x10000, %rax
+    mov %rax, %cr0
     xor %edi, %edi
     call install_context
     call blood_entry
@@ -251,7 +255,7 @@ ap_start:
     or $0x900, %eax
     wrmsr
     mov %cr0, %eax
-    or $0x80000001, %eax
+    or $0x80010001, %eax
     mov %eax, %cr0
     ljmpl $8, $ap_long
 ap_gdtr:
