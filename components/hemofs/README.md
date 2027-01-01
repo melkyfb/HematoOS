@@ -33,3 +33,5 @@ The file-backed harness writes and fsyncs records, then opens each in a new
 Blood verifier. This is a reference fixture, not a mounted directory tree;
 recursive cycle checks, Unicode NFC, permissions, longer names and the real
 block-backed index remain open.
+
+File mutation replay additionally recomputes the exact candidate from the recorded create/unlink/rename intent. A structurally valid committed directory with unrelated edits is refused; this is still a reference model, not an authenticated journal or mounted filesystem.

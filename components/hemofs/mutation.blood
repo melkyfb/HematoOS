@@ -41,3 +41,21 @@ pub fn field(parent: u64, generation: u64, name_a: u64, target_a: u64, name_b: u
     if slot == 2 { return if action == 2 { name } else if action == 3 || action == 4 { 0 } else if action == 6 { replacement } else { name_b } }
     if action == 2 { target } else if action == 3 || action == 4 { 0 } else { target_b }
 }
+
+/// Bind replay to the recorded intent as well as the durable page checksum.
+/// 0 reject, 1 keep old, 2 apply exactly the requested file mutation.
+/// A valid CRC and commit alone cannot substitute another directory change.
+/// Authorization and an authenticated journal remain the caller's duty.
+pub fn recover(parent: u64, generation: u64, name_a: u64, target_a: u64, name_b: u64, target_b: u64, check: u64,
+    expected: u64, operation: u64, name: u64, target: u64, replacement: u64,
+    new_generation: u64, new_a: u64, new_ref_a: u64, new_b: u64, new_ref_b: u64, new_check: u64, commit: u64) -> u64 {
+    let decision = hemofs.directory.recover(parent, generation, name_a, target_a, name_b, target_b, check,
+        new_generation, new_a, new_ref_a, new_b, new_ref_b, new_check, commit)
+    if decision != 2 { return decision }
+    if plan(parent, generation, name_a, target_a, name_b, target_b, check, expected, operation, name, target, replacement) == 0 { return 0 }
+    if field(parent, generation, name_a, target_a, name_b, target_b, check, expected, operation, name, target, replacement, 0) != new_a ||
+        field(parent, generation, name_a, target_a, name_b, target_b, check, expected, operation, name, target, replacement, 1) != new_ref_a ||
+        field(parent, generation, name_a, target_a, name_b, target_b, check, expected, operation, name, target, replacement, 2) != new_b ||
+        field(parent, generation, name_a, target_a, name_b, target_b, check, expected, operation, name, target, replacement, 3) != new_ref_b { return 0 }
+    2
+}

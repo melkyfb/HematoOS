@@ -36,3 +36,19 @@ test "unlink compacts a directory and rename retains exact object generation" {
     assert directory.lookup(7, 4, new_name, new_target, 66, b, next, 65) == 0
     assert directory.lookup(7, 4, new_name, new_target, 66, b, next, 67) == a
 }
+
+test "file mutation replay rejects a valid but unrelated committed successor" {
+    let a = directory.reference(10, 1, 1)
+    let b = directory.reference(11, 2, 1)
+    let old = directory.checksum(7, 3, 65, a, 66, b)
+    let next = directory.checksum(7, 4, 67, a, 66, b)
+    let tag = directory.commit_tag(7, 4, next)
+    assert mutation.recover(7, 3, 65, a, 66, b, old, 3, 3, 65, a, 67, 4, 67, a, 66, b, next, tag) == 2
+    assert mutation.recover(7, 3, 65, a, 66, b, old, 3, 3, 65, a, 67, 4, 67, a, 66, b, next, 0) == 1
+    assert mutation.recover(7, 3, 65, a, 66, b, old, 2, 3, 65, a, 67, 4, 67, a, 66, b, next, tag) == 0
+    assert mutation.recover(7, 3, 65, a, 66, b, old, 3, 2, 65, a, 0, 4, 67, a, 66, b, next, tag) == 0
+    let substituted = directory.checksum(7, 4, 67, a, 68, b)
+    assert mutation.recover(7, 3, 65, a, 66, b, old, 3, 3, 65, a, 67, 4, 67, a, 68, b, substituted, directory.commit_tag(7, 4, substituted)) == 0
+    let deleted = directory.checksum(7, 4, 66, b, 0, 0)
+    assert mutation.recover(7, 3, 65, a, 66, b, old, 3, 2, 65, a, 0, 4, 66, b, 0, 0, deleted, directory.commit_tag(7, 4, deleted)) == 2
+}
