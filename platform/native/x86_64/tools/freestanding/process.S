@@ -83,6 +83,8 @@ process_call:
     je vm_page
     cmp $22, %rax
     je vm_auto
+    cmp $23, %rax
+    je vm_page
     cmp $10, %rax
     jb 2f
     cmp $17, %rax
@@ -130,7 +132,8 @@ data_base:
 # 0x403000 or 0x405000; 0x404000 is an unmapped guard page.
 # Two pre-reserved backing pages per slot; no user physical address.
 # map_any(22) takes a zero selector and returns the first vacant page.
-# The two anonymous slots and intervening unmapped guard remain unchanged.
+# seal(23) irreversibly drops write permission until unmap/reallocation.
+# Sealed pages stay user-readable and NX, but are denied as syscall buffers.
 vm_auto:
     test %rdi, %rdi
     jne invalid_word
@@ -172,6 +175,7 @@ vm_address_ok:
     test %r11, %r11
     jz vm_auto_second
     and $-97, %r11
+    or $2, %r11     # recognize RW and sealed RO only
     cmp %r8, %r11
     jne vm_invalid
 vm_auto_second:
@@ -180,6 +184,7 @@ vm_auto_second:
     test %r11, %r11
     jz vm_auto_choose
     and $-97, %r11
+    or $2, %r11     # recognize RW and sealed RO only
     cmp %r8, %r11
     jne vm_invalid
 vm_auto_choose:
@@ -198,6 +203,8 @@ vm_select_address:
 vm_slot_ready:
     movabs $0x8000000000000007, %r8
     or %r9, %r8
+    cmp $23, %rax
+    je vm_seal
     cmp $18, %rax
     jne vm_unmap
     cmpq $0, 12312(%r10)
@@ -213,12 +220,26 @@ vm_slot_ready:
     mov %r11, %rax
     invlpg (%rax)
     jmp vm_done
+vm_seal:
+    mov 12312(%r10), %r11
+    test %r11, %r11
+    jz vm_missing
+    and $-97, %r11
+    or $2, %r11
+    cmp %r8, %r11
+    jne vm_invalid
+    # Keep physical address, present/user/NX and hardware A/D bits.
+    andq $-3, 12312(%r10)
+    invlpg (%rdi)
+    xor %eax, %eax
+    jmp vm_done
 vm_unmap:
     mov 12312(%r10), %rax
     test %rax, %rax
     jz vm_missing
     # Hardware may set A/D only; refuse to retire any unexpected mapping.
     and $-97, %rax
+    or $2, %rax
     cmp %r8, %rax
     jne vm_invalid
     movq $0, 12312(%r10)
