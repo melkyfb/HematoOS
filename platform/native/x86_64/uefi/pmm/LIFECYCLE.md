@@ -11,3 +11,7 @@ This is a two-slot boot-time proof, not a general allocator. It does not yet est
 ## Eight-frame extent
 
 The original two-slot milestone is superseded by the PMM8 fixture. Blood selects a 256 KiB aligned extent fully covered by exactly one conventional descriptor, rejects any conflicting overlap, and uses the portable extent/bitmap policy to claim the first eight frames. The bridge accepts a single pool registration only after firmware exit, restricts all accesses to its first 32 KiB, pins each claimed frame before scrubbing, and only clears its bit after full release readback. The test exhausts the eight slots, verifies unique markers, recycles a hole, checks neighbor isolation and retires every frame. The other 56 pages are not claimed or exposed. This remains a bounded single-CPU test, not a production allocator or paging implementation.
+
+## Full 64-frame extent
+
+PMM64 supersedes the eight-frame aperture. The bridge exposes precisely the 256 KiB already validated by Blood, including bit 63, and rejects the first byte beyond it. The boot test exhausts the bitmap, recycles the highest frame, scrubs all 64 pages, then claims two disjoint aligned 16-frame runs and verifies one can be retired without changing the other. Run selection is serialized in Blood; the bridge still claims and releases individual frames and a failed scrub fails the boot rather than rolling back a partial run. This is not a multi-extent allocator or a concurrent allocation API.

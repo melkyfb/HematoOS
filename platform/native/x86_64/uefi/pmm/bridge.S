@@ -1,5 +1,5 @@
 # Experimental x64 UEFI application boundary. Microsoft x64 ABI.
-# One fixed-size LoaderData allocation and an eight-frame extent experiment.
+# One fixed-size LoaderData allocation and a 64-frame extent experiment.
 # Only for disposable QEMU/OVMF guests; never install on a real EFI partition.
 .section .text
 .globl efi_main
@@ -115,7 +115,9 @@ exited:
     outb %al, $0xe9
     mov $77, %al
     outb %al, $0xe9
-    mov $56, %al
+    mov $54, %al
+    outb %al, $0xe9
+    mov $52, %al
     outb %al, $0xe9
 halt:
     cli
@@ -123,7 +125,7 @@ halt:
     jmp 1b
 
 # Blood validates one uniquely conventional 256 KiB extent in the live map.
-# The bridge exposes only its first eight frames and only after exit.
+# The bridge exposes all 64 frames and only after exit.
 .globl hemo_efi_phase
 hemo_efi_phase:
     mov phase(%rip), %rax
@@ -156,7 +158,7 @@ hemo_efi_pool:
     jb \bad
     mov %rcx, %r10
     sub %r8, %rcx
-    cmp $32768, %rcx
+    cmp $262144, %rcx
     jae \bad
     test $4095, %rcx
     jnz \bad
