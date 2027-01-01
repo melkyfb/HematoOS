@@ -194,9 +194,16 @@ fn extent_clear(root: u64) -> bool needs { x86.Mmio } {
 
 @overflow(wrap)
 fn vm_probe() -> u8 needs { x86.Atomic, x86.Mmio, x86.Ring0 } {
+    // Simulate dirty backing on first allocation. The other slot must not
+    // be touched until it is acquired independently.
+    x86.Mmio.write64(4063232 + 4088, 111)
+    x86.Mmio.write64(4071424 + 4088, 222)
+    x86.Mmio.write64(4067328 + 4088, 333)
+    x86.Mmio.write64(4075520 + 4088, 444)
     let a = x86.processes.spawn()
+    if a != 2 || !page_clear(4063232) || !page_clear(4071424) || x86.Mmio.read64(4067328 + 4088) != 333 || x86.Mmio.read64(4075520 + 4088) != 444 { return 70 }
     let b = x86.processes.spawn()
-    if a != 2 || b != 3 { return 70 }
+    if b != 3 || !page_clear(4067328) || !page_clear(4075520) { return 70 }
     if !x86.processes.run(a) || !x86.processes.run(b) { return 70 }
     if x86.Mmio.read64(4063232) != a || x86.Mmio.read64(4067328) != b || x86.Mmio.read64(4071424) != a + 100 || x86.Mmio.read64(4075520) != b + 100 { return 70 }
     if x86.processes.reap(a) != a || !page_clear(4063232) || !page_clear(4071424) || x86.Mmio.read64(4067328) != b || x86.Mmio.read64(4075520) != b + 100 { return 70 }
@@ -204,6 +211,11 @@ fn vm_probe() -> u8 needs { x86.Atomic, x86.Mmio, x86.Ring0 } {
     let fresh = x86.processes.spawn()
     if fresh != 4 || !x86.processes.run(fresh) || x86.Mmio.read64(4063232) != fresh || x86.Mmio.read64(4071424) != fresh + 100 { return 70 }
     if x86.processes.reap(fresh) != fresh || !page_clear(4063232) || !page_clear(4071424) || x86.Atomic.load(143616) != 255 { return 70 }
+    let cancelled = x86.processes.spawn()
+    if cancelled == 0 { return 70 }
+    x86.Mmio.write64(4063232 + 4088, 555)
+    x86.Mmio.write64(4071424 + 4088, 666)
+    if !x86.processes.cancel(cancelled) || !page_clear(4063232) || !page_clear(4071424) || x86.Atomic.load(143616) != 255 { return 70 }
     86
 }
 @overflow(wrap)
