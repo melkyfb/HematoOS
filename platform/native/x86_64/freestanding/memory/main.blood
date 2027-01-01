@@ -23,6 +23,33 @@ pub fn main() -> u8 {
         if x86.Mmio.read64(second) != 99 { return 52 }
         x86.Ports.out8(233, 65)
         if x86.Mmio.read64(3932160) != 0 || x86.Mmio.read64(4190208) != 63 { return 53 }
+        // A fresh owner requests one aligned contiguous run in the same
+        // explicitly reserved test extent. Scrub all eight pages on release.
+        let eligible: u64 = 18446744073709551615
+        let available: u64 = 18446744073709551360
+        let run = core.extent.run(available, 8, 8)
+        if run != 65280 { return 54 }
+        let free = available & (run ^ eligible)
+        if core.extent.run(free, 8, 8) != 16711680 { return 55 }
+        if !core.extent.release_allowed(eligible, free, run) || core.extent.release_allowed(eligible, available, run) { return 56 }
+        loop (slot: u64 = 8) {
+            if slot == 16 { break }
+            let address = core.frames.address(3932160, 1 << slot)
+            if address == 0 { return 57 }
+            loop (offset: u64 = 0) {
+                if offset == 4096 { break }
+                x86.Mmio.write64(address + offset, 0)
+                continue(offset + 8)
+            }
+            continue(slot + 1)
+        }
+        if core.extent.run(free | run, 8, 8) != run { return 58 }
+        loop (offset: u64 = 0) {
+            if offset == 32768 { break }
+            if x86.Mmio.read64(3964928 + offset) != 0 { return 59 }
+            continue(offset + 8)
+        }
+        if x86.Mmio.read64(3960832) != 7 || x86.Mmio.read64(3997696) != 16 { return 60 }
         77
     }
 }
