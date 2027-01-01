@@ -62,6 +62,36 @@ pub fn main() -> u8 {
         if !rendered { return 77 }
         if hemodesktop.scene.focus(1, false, true, 1, true, 2) != 1 ||
            hemodesktop.scene.focus(1, true, true, 1, true, 2) != 2 { return 77 }
+        if width < 256 || height < 192 { return 77 }
+        let initial = hemodesktop.window.initial()
+        let press = hemodesktop.window.update(initial, 8, 6, true)
+        let drag = hemodesktop.window.update(press, 24, 14, true)
+        let release = hemodesktop.window.update(drag, 24, 14, false)
+        let other = hemodesktop.window.update(release, 30, 10, true)
+        if hemodesktop.window_render.color(initial, 26, 14, format) != hemodesktop.framebuffer.rgb(format, 40, 120, 160) ||
+           hemodesktop.window_render.color(drag, 26, 18, format) != hemodesktop.framebuffer.rgb(format, 160, 40, 70) ||
+           hemodesktop.window_render.color(other, 26, 18, format) != hemodesktop.framebuffer.rgb(format, 40, 120, 160) ||
+           hemodesktop.window_render.color(drag, 8, 6, format) != background { return 77 }
+        if !render_window(initial, fb, width, height, pitch, length, format, limit) { return 77 }
+        if !render_window(drag, fb, width, height, pitch, length, format, limit) { return 77 }
+        if !render_window(other, fb, width, height, pitch, length, format, limit) { return 77 }
         85
     }
 }
+
+/// Render an entire 64x48 logical desktop at 4x scale. Redraw background too,
+/// so a move cannot leave stale pixels. Each physical write requires readback.
+@overflow(wrap)
+fn render_window(state: u64, fb: u64, width: u64, height: u64, pitch: u64, length: u64, format: u64, limit: u64) -> bool needs { firmware.Handoff } {
+    if !hemodesktop.window.valid(state) || width < 256 || height < 192 { return false }
+    loop (i: u64 = 0) {
+        if i == 49152 { break true }
+        let x = i % 256
+        let y = i / 256
+        let pixel = hemodesktop.window_render.color(state, x / 4, y / 4, format)
+        let address = hemodesktop.framebuffer.pixel_address(fb, width, height, pitch, length, format, limit, x, y)
+        if pixel > 4294967295 || address == 0 || firmware.Handoff.gop_paint(address - fb, pixel) != 1 { return false }
+        continue(i + 1)
+    }
+}
+

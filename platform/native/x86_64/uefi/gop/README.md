@@ -22,3 +22,11 @@ opaque window rectangles, counts visible pixels by layer and requires direct
 readback for all 768 writes. Hosted tests exercise clipped hit testing and
 synthetic button-down focus. This is not an input device driver or desktop
 session; no keyboard/mouse event is acquired from hardware.
+
+The window-manager proof additionally uses the same state transitions as the
+PS/2 pointer fixture: initial stacking, a captured title drag, and a click
+raising the second window. It draws three complete 256x192 frames (4x scale)
+with distinct bodies, borders and active/inactive title bars. Each of the
+147456 physical pixel writes must read back successfully; background is
+redrawn to erase old window positions. The fixture synthesizes its clicks,
+not live PS/2 input within UEFI, and does not yet run a persistent session.
