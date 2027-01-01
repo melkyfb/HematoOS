@@ -1,0 +1,5 @@
+Package {
+    name: "efismoke"
+    entry: "efismoke.main"
+    deps: [Dep { name: "core" }, Dep { name: "firmware", allow_ffi: true }]
+}

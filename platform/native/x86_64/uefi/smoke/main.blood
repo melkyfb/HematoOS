@@ -1,0 +1,13 @@
+namespace efismoke
+
+/// The real firmware returns these values at runtime. The exact same Blood
+/// entry is called before and after ExitBootServices by the smoke bridge.
+pub fn main() -> u8 {
+    provide { firmware.Handoff } {
+        let bytes = firmware.Handoff.map_bytes()
+        let stride = firmware.Handoff.descriptor_stride()
+        let version = firmware.Handoff.descriptor_version()
+        if bytes > 65536 || core.boot.descriptor_count(bytes, stride, version) == 0 { return 77 }
+        85
+    }
+}
