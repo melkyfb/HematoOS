@@ -5,3 +5,7 @@ A standalone BIOS guest uses a bounded polling i8042 auxiliary-device setup and 
 QMP injects relative movement and press/release into a real emulated PS/2 controller. The guest must emit RMCU: initialized, moved over the top window without changing focus, clicked to focus, and released with focus preserved. Existing keyboard and GOP fixtures are independent.
 
 This is not a graphical desktop session: the geometry is synthetic, there is no framebuffer rendering or desktop event queue in this fixture, keyboard is disabled during exclusive controller use, and hardware/USB/HID support is not claimed.
+
+## Ordered input queue
+
+The later RMCUKJ smoke enables keyboard after exclusive controller setup and multiplexes auxiliary and keyboard bytes without dropping valid bytes from the other source. A portable three-entry FIFO validates event shape, rejects overflow and preserves motion, press, release and keyboard edges. The guest drains the three mouse events in order, then routes an actual QMP-injected scan-set-1 A make/break pair to the focused synthetic window. Keyboard decoding is deliberately limited to that fixture key, interrupts remain disabled, and this is still not an integrated graphical desktop.

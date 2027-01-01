@@ -1,35 +1,80 @@
 namespace pointerfixture
 
+/// The real device bytes feed one ordered event queue. Synthetic windows
+/// consume motion/press/release in order; only the focused window gets keys.
 @overflow(wrap)
 pub fn main() -> u8 {
     provide { x86.Ports, x86.Cpu } {
         if !controller.init() { return 70 }
         x86.Ports.out8(233, 82)
-        // Synthetic overlapping window A/B geometry; B is above A.
-        loop (x: u64 = 16, y: u64 = 16, pressed: bool = false, focus: u64 = 1, moved: bool = false, clicked: bool = false, count: u64 = 0) {
-            if count == 32 { return 70 }
-            let packet = controller.packet()
-            if packet == 0 { return 70 }
-            let header = packet & 255
-            let nx = hemodesktop.pointer.axis(x, 64, (header & 16) != 0, (packet >> 8) & 255, false)
-            let ny = hemodesktop.pointer.axis(y, 48, (header & 32) != 0, (packet >> 16) & 255, true)
+        loop (x: u64 = 16, y: u64 = 16, pressed: bool = false, focus: u64 = 1, moved: bool = false, clicked: bool = false, released: bool = false, partial: u64 = 0, stage: u64 = 0, queue: u64 = 0, count: u64 = 0, tries: u64 = 0) {
+            if tries == 64 { return 70 }
+            let input = controller.next_byte()
+            if input == 512 { return 70 }
+            if input < 256 {
+                // Translated scan set 1. This fixture routes one known key,
+                // while the portable queue also supports arbitrary make codes.
+                if input != 30 && input != 158 { continue(x, y, pressed, focus, moved, clicked, released, partial, stage, queue, count, tries + 1) }
+                if !released || focus != 2 || stage != 0 { return 70 }
+                let kind: u64 = if input == 30 { 4 } else { 5 }
+                let next = hemodesktop.events.append(queue, count, hemodesktop.events.event(kind, focus, 30))
+                if next == 18446744073709551615 { return 70 }
+                if kind == 4 {
+                    if count != 0 { return 70 }
+                    x86.Ports.out8(233, 75)
+                    continue(x, y, pressed, focus, moved, clicked, released, partial, stage, next, 1, tries + 1)
+                }
+                if count != 1 || hemodesktop.events.head(next, 2) != hemodesktop.events.event(4, 2, 30) { return 70 }
+                let remaining = hemodesktop.events.pop(next, 2)
+                if hemodesktop.events.head(remaining, 1) != hemodesktop.events.event(5, 2, 30) || hemodesktop.events.pop(remaining, 1) != 0 { return 70 }
+                return 74
+            }
+            let byte = input & 255
+            if stage == 0 {
+                if (byte & 8) == 0 { continue(x, y, pressed, focus, moved, clicked, released, 0, 0, queue, count, tries + 1) }
+                continue(x, y, pressed, focus, moved, clicked, released, byte, 1, queue, count, tries + 1)
+            }
+            if stage == 1 { continue(x, y, pressed, focus, moved, clicked, released, partial | (byte << 8), 2, queue, count, tries + 1) }
+            let header = partial & 255
+            let dx = (partial >> 8) & 255
+            if !hemodesktop.pointer.valid(header, dx, byte) { return 70 }
+            let nx = hemodesktop.pointer.axis(x, 64, (header & 16) != 0, dx, false)
+            let ny = hemodesktop.pointer.axis(y, 48, (header & 32) != 0, byte, true)
             let a = if nx < 48 && ny < 40 { 0 } else { 18446744073709551615 }
             let b = if nx >= 24 && nx < 56 && ny >= 8 && ny < 40 { 0 } else { 18446744073709551615 }
             let hit = hemodesktop.compositor.top_layer(a, 1, b, 2)
             let down = hemodesktop.pointer.left(header)
             let next_focus = hemodesktop.pointer.focus(focus, hit, pressed, down)
+            let motion = nx != x || ny != y
+            let edge = pressed != down
+            let q1 = if motion { hemodesktop.events.append(queue, count, hemodesktop.events.event(1, hit, (ny << 8) | nx)) } else { queue }
+            let c1 = count + (if motion { 1 } else { 0 })
+            if q1 == 18446744073709551615 { return 70 }
+            let q2 = if edge { hemodesktop.events.append(q1, c1, hemodesktop.events.event(if down { 2 } else { 3 }, next_focus, 1)) } else { q1 }
+            let c2 = c1 + (if edge { 1 } else { 0 })
+            if q2 == 18446744073709551615 { return 70 }
             let did_move = moved || (nx > 24 && hit == 2 && !down)
             if did_move && !moved {
-                if next_focus != 1 { return 70 }
+                if c2 != 1 || next_focus != 1 || hemodesktop.events.kind(hemodesktop.events.head(q2, c2)) != 1 { return 70 }
                 x86.Ports.out8(233, 77)
             }
             let did_click = clicked || (did_move && !pressed && down && next_focus == 2)
-            if did_click && !clicked { x86.Ports.out8(233, 67) }
-            if clicked && pressed && !down {
-                if next_focus != 2 { return 70 }
-                return 85
+            if did_click && !clicked {
+                if c2 != 2 { return 70 }
+                x86.Ports.out8(233, 67)
             }
-            continue(nx, ny, down, next_focus, did_move, did_click, count + 1)
+            if clicked && pressed && !down {
+                if next_focus != 2 || c2 != 3 || !hemodesktop.events.valid_queue(q2, c2) { return 70 }
+                let first = hemodesktop.events.head(q2, 3)
+                if hemodesktop.events.kind(first) != 1 || hemodesktop.events.target(first) != 2 { return 70 }
+                let tail = hemodesktop.events.pop(q2, 3)
+                if hemodesktop.events.head(tail, 2) != hemodesktop.events.event(2, 2, 1) { return 70 }
+                let last = hemodesktop.events.pop(tail, 2)
+                if hemodesktop.events.head(last, 1) != hemodesktop.events.event(3, 2, 1) || hemodesktop.events.pop(last, 1) != 0 { return 70 }
+                x86.Ports.out8(233, 85)
+                continue(nx, ny, down, next_focus, did_move, did_click, true, 0, 0, 0, 0, tries + 1)
+            }
+            continue(nx, ny, down, next_focus, did_move, did_click, released, 0, 0, q2, c2, tries + 1)
         }
     }
 }

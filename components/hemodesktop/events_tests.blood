@@ -1,0 +1,31 @@
+namespace hemodesktop
+
+test "input queue preserves motion, press, release and rejects overflow" {
+    let motion = events.event(1, 2, 4128)
+    let press = events.event(2, 2, 1)
+    let release = events.event(3, 2, 1)
+    let a = events.append(0, 0, motion)
+    let b = events.append(a, 1, press)
+    let c = events.append(b, 2, release)
+    assert events.valid_queue(c, 3)
+    assert events.append(c, 3, events.event(4, 2, 30)) == 18446744073709551615
+    assert events.head(c, 3) == motion
+    let d = events.pop(c, 3)
+    assert events.head(d, 2) == press
+    let e = events.pop(d, 2)
+    assert events.head(e, 1) == release
+    assert events.pop(e, 1) == 0
+    assert events.pop(0, 0) == 18446744073709551615
+}
+test "input event and queue reject malformed targets lengths and reserved bits" {
+    assert events.event(0, 1, 1) == 0
+    assert events.event(2, 3, 1) == 0
+    assert events.event(2, 1, 2) == 0
+    assert events.event(4, 1, 0) == 0
+    assert events.event(5, 1, 128) == 0
+    assert !events.valid(2097152)
+    assert !events.valid_queue(1, 0)
+    assert !events.valid_queue(0, 1)
+    assert !events.valid_queue(0, 4)
+    assert events.append(0, 0, 0) == 18446744073709551615
+}
