@@ -21,12 +21,12 @@ HematoOS/
   tests/ fixtures/ tools/ ci/ # no personal data (future)
 ```
 
-The tree above is **planned**. The initial commit contains documentation only.
+The tree above is **planned**. The BIOS prototype is isolated under platform/native/x86_64.
 
 ## Repositories that must remain independent
 
 - [Milo](https://github.com/melkyfb/milo): default agent and independent local-first project. Do not import a copy of its code: reference releases/commits and contracts, and contribute upstream to Milo itself.
-- Blood toolchain fork (name to be decided): separate history, issues, releases, and upstream cycle; HematoOS pins the approved version.
+- [Blood toolchain fork](https://github.com/melkyfb/blood): separate history, issues, releases, and upstream cycle; HematoOS pins the approved version.
 - Third-party integrations/projects: versioned dependencies, not mandatory forks inside the monorepo. Plugins may adopt separate lifecycles once the API stabilizes.
 
 Only split a module into another repository when it has a stable interface, genuinely independent maintenance/release cycle, a need for permission isolation, or proven CI cost. Until then, multiple repositories create unnecessary coordination.

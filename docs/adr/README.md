@@ -16,3 +16,5 @@ Status: **v0.2 proposal baseline**. Vision and naming decisions reflect the defi
 | ADR-10 | Local-first data with opt-in synchronization | Recommended proposal | Privacy and export |
 
 Each implemented ADR should have its own document with context, options considered, decision, impact, requirements, threat model, tests, evidence, owners, date, and reversal condition. Do not change a frozen contract without an additional ADR.
+
+See the [ADR-06 native prototype proposal](06-native-prototype.md).

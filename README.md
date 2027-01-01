@@ -6,7 +6,7 @@ The computer manages resources. People manage their goals.
 
 HematoOS proposes an experience in which users describe what they want to accomplish instead of having to master file locations, application organization, or the details of individual tools. The system interprets intents, gathers authorized context, presents results, and executes controlled actions.
 
-> **Status: architecture specification v0.2 (2026-12-31).** Research-stage project. This repository does not contain an implemented kernel, installable system, or agent runtime. The bare-metal feasibility of the Blood language still needs to be demonstrated.
+**Research status.** The [native x86-64 experiment](platform/native/x86_64/README.md) boots trusted Blood programs in QEMU. It provides early ELF and kernel evidence for the v0.2 specification. The agent runtime, HemoFS and an installable system remain planned.
 
 ## What makes HematoOS different
 
@@ -50,7 +50,7 @@ HematoOS proposes an experience in which users describe what they want to accomp
 
 ## Initial strategy: monorepo
 
-A documentation monorepo defines common contracts between the kernel, services, runtime, interface, and SDK. Code will be organized into independent modules and workspaces when implementation begins. The Blood compiler fork should live in a separate repository, referenced by a pinned commit to preserve its history and upstream contributions.
+The monorepo contains the architecture specification and an isolated native experiment. The [Blood toolchain](https://github.com/melkyfb/blood) has a separate release cycle. The [compiler pin](platform/native/x86_64/blood.rev) identifies the exact revision used for the native tests.
 
 There are currently no build or installation commands: the documented gates must be approved before implementation begins.
 
