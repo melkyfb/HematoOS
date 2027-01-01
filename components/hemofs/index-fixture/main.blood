@@ -1,0 +1,28 @@
+namespace hemofs.indexfixture
+
+/// Hosted-only stdin verifier for a synthetic persisted node replacement.
+/// All index and commit decisions are made by Blood, not the file harness.
+priv fn recover_json(input: str) -> u64 fails { std.json.Bad, std.NotFound } {
+    let doc = std.json.Value.parse(input)?
+    if !doc.is_array() || doc.len() != 8 { return 0 }
+    loop (i: u64 = 0) {
+        if i == 8 { break }
+        if doc.at(i)?.as_u64() == .None { return 0 }
+        continue(i + 1)
+    }
+    hemofs.indexblock.recover(
+        doc.at(0)?.as_u64() ?? 0, doc.at(1)?.as_u64() ?? 0,
+        doc.at(2)?.as_u64() ?? 0, doc.at(3)?.as_u64() ?? 0,
+        doc.at(4)?.as_u64() ?? 0, doc.at(5)?.as_u64() ?? 0,
+        doc.at(6)?.as_u64() ?? 0, doc.at(7)?.as_u64() ?? 0)
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } {
+    let bytes = std.sys.Stdio.read_all_bytes(4096) catch { std.sys.IoError { .. } => { return 1 } }
+    let input = bytes.to_str() ?? ""
+    let action = recover_json(input) ?? 0
+    if action == 0 { return 1 }
+    let result = if action == 1 { "OLD" } else { "NEW" }
+    std.sys.Stdio.write_out(result) catch { std.sys.IoError { .. } => { return 1 } }
+    0
+}

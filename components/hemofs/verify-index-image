@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Private file-backed node/commit fixture; no devices, formatting or mounts.
+set -euo pipefail
+cd "$(dirname "$0")"
+unset BLOOD_DB BLOOD_STD_STORE
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkdir "$scratch/source"
+cp ./*.blood index-fixture/main.blood "$scratch/source/"
+(cd "$scratch/source"; blood build hemofs.indexfixture.main -o "$scratch/verifier")
+python3 - "$scratch" <<'PY'
+import json
+import os
+import pathlib
+import struct
+import subprocess
+import sys
+import zlib
+
+root = pathlib.Path(sys.argv[1])
+def crc(*words):
+    return zlib.crc32(struct.pack("<" + "Q" * len(words), *words))
+old, new = 1971210, 504631050
+a, b = crc(1, 7, 1, old), crc(1, 7, 2, new)
+tag = crc(2, 7, 2, b) + 1
+# Independent regular files are written and fsynced; each verification
+# launches a fresh Blood process and opens the file again.
+for name, values, expected in [
+    ("old", [7, 1, old, a, 0, 0, 0, 0], b"OLD"),
+    ("uncommitted", [7, 1, old, a, 2, new, b, 0], b"OLD"),
+    ("committed", [7, 1, old, a, 2, new, b, tag], b"NEW"),
+    ("torn", [7, 1, old, a, 2, new, b ^ 1, tag], None),
+    ("misdirected", [8, 1, old, a, 2, new, b, tag], None),
+    ("gap", [7, 1, old, a, 3, new, crc(1, 7, 3, new), tag], None),
+    ("invalid", [7, 1, old, a, 2, new, b, "invalid"], None),
+]:
+    path = root / (name + ".json")
+    with path.open("xb") as out:
+        out.write(json.dumps(values).encode())
+        out.flush()
+        os.fsync(out.fileno())
+    with path.open("rb") as inp:
+        proc = subprocess.run([str(root / "verifier")], stdin=inp, capture_output=True, timeout=10)
+    if expected is None:
+        assert proc.returncode != 0 and not proc.stdout, name
+    else:
+        assert proc.returncode == 0 and proc.stdout == expected, (name, proc.stderr)
+print("PASS: file-backed B-tree node commit recovery and corrupted record rejection")
+PY
