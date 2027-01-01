@@ -33,12 +33,14 @@ export BLOOD_STD_STORE=0 PATH="$PWD/tools/freestanding:$PATH"
 for app in hello answer; do
     (cd "freestanding/$app" && BLOOD_FS_USER=1 "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$scratch/$app.elf")
 done
+as --64 -o "$scratch/fault.o" tools/freestanding/shell-fault.S
+ld -T tools/freestanding/program.ld -o "$scratch/fault.elf" "$scratch/fault.o"
 for elf in "$scratch/"*.elf; do
     undefined=$(nm -u "$elf")
     [[ -z "$undefined" ]] || { echo "Unresolved ELF symbols in $elf" >&2; exit 1; }
 done
 disk "$scratch/shell.elf" "$scratch/boot.img"
-volume "$scratch/data.img" --program "$scratch/hello.elf" --elf "answer=$scratch/answer.elf"
+volume "$scratch/data.img" --program "$scratch/hello.elf" --elf "answer=$scratch/answer.elf" --elf "fault=$scratch/fault.elf"
 # The keyboard and persistence tests intentionally change the data image.
 # Test copies only, leaving the distributable raw images pristine.
 cp -- "$scratch/boot.img" "$scratch/test-boot.img"

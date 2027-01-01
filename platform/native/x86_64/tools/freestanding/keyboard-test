@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(b"help\n> ")
             assert log.read_bytes().startswith(b"Kernel ready\n"), log.read_bytes()
             for line, output in [
-                ("help", b"clear halt"), ("ls", b"NOTE.TXT\nPROGRAM.ELF\nANSWER.ELF"),
+                ("help", b"clear halt"), ("ls", b"NOTE.TXT\nPROGRAM.ELF\nANSWER.ELF\nFAULT.ELF"),
                 ("cat", b"new"), ("write hello", b"saved"), ("cat", b"hello"),
                 ("run", b"exit 42"), ("run answer", b"exit 17"),
                 ("run absent", b"run error"), ("run program", b"exit 42"), ("cat", b"Hello"), ("bad", b"unknown"),
@@ -86,6 +86,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 ("exec program", b"exit 42"), ("ps", b"NAME     STATE PID"),
                 ("bg answer", b"job 12"), ("echo live", b"live"), ("jobs", b"done 12"),
                 ("wait", b"exit 17"), ("bg answer", b"job 14"), ("wait", b"exit 17"), ("jobs", b"idle"),
+                ("spawn answer", b"pid 16"), ("run fault", b"fault 14"),
+                ("fg 16", b"exit 17"), ("bg fault", b"job 18"),
+                ("wait", b"fault 14"), ("run answer", b"exit 17"),
                 ("mkdir docs", b"created"), ("mkdir docs", b"mkdir error"),
                 ("cd docs", b"cd docs"), ("pwd", b"/disk/DOCS"),
                 ("put todo persist", b"saved"), ("cd ..", b"cd .."),

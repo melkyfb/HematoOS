@@ -25,3 +25,14 @@ before interacting with the shell. The heap probe is a real write/release/
 zero-on-reuse check, not a marker selected through the debug port.
 The firmware path remains BIOS only; UEFI and full kernel W^X remain
 separate work. The shell still uses the temporary FAT32 data volume.
+
+## Process isolation checkpoint
+
+The diagnostic distribution also includes a synthetic `FAULT.ELF` test.
+It reads the kernel-only heap virtual address and must receive a page fault.
+The shell reports `fault 14` (not a normal exit) and reaps the process;
+the existing independently prepared answer process must subsequently exit 17.
+The same fault is exercised in a background job, then the shell runs another
+normal program. This proves recovery on this limited BIOS process ABI, not
+arbitrary process preemption or production isolation. The fixture contains
+only a deliberate fault and is assembled with the existing user linker script.

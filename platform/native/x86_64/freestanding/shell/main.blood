@@ -125,8 +125,26 @@ priv fn execute(pid: u64) -> u64 needs { x86.Mmio, x86.Ports, x86.Cpu, x86.Atomi
     let ok = x86.processes.run(pid)
     let saved = x86.diskfs.flush()
     let status = x86.processes.reap(pid)
-    if !ok || !saved { return 256 }
+    if !saved || (!ok && !fault_status(status)) { return 256 }
     status
+}
+
+priv fn fault_status(code: u64) -> bool {
+    code == 512 || code == 518 || code == 525 || code == 526
+}
+
+priv fn report_result(code: u64) needs { x86.Mmio, x86.Ports } {
+    if fault_status(code) {
+        // Fault vector, not a normal exit status.
+        text(35684407927142)
+        number(code - 512)
+    } else if code > 255 {
+        text(8030606864216388978)
+        text(2674)
+    } else {
+        text(139392022629)
+        number(code)
+    }
 }
 
 @overflow(wrap)
@@ -368,9 +386,7 @@ pub fn main() -> u8 {
                     if x86.Ring0.rearm() != 1 { return 63 }
                     x86.Atomic.store(170680, 0)
                     if saved {
-                        // exit
-                        text(139392022629)
-                        number(status)
+                        report_result(status)
                     } else {
                         // write error\n
                         text(8243030313088414327)
@@ -469,15 +485,7 @@ pub fn main() -> u8 {
                     prepare(basename(arg, n))
                 }
                 let code = execute(pid)
-                if code > 255 {
-                    // run error\n
-                    text(8030606864216388978)
-                    text(2674)
-                } else {
-                    // exit
-                    text(139392022629)
-                    number(code)
-                }
+                report_result(code)
             // write, put, mv, rm
             } else if editing(op) {
                 // write
