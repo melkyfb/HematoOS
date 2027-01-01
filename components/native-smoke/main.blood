@@ -1,0 +1,18 @@
+namespace smoke
+
+/// Exercise the actual portable packages in a freestanding ELF. Inputs come
+/// from the QEMU debug device instead of being compile-time constants.
+pub fn main() -> u8 {
+    provide { x86.Ports } {
+        let state = x86.Ports.in8(233).to_u64()
+        let durable = hemofs.journal.advance(state, 6)
+        if !hemofs.journal.may_ack(durable) { return 70 }
+        if hemofs.journal.may_reuse_log(durable) { return 76 }
+        let x = x86.Ports.in8(233).to_u64()
+        if hemodesktop.surface.pixel_offset(8, 2, 32, 64, x, 1) != 52 { return 68 }
+        let rights = x86.Ports.in8(233).to_u64()
+        if !hemoguard.authority.permits(5, rights) { return 71 }
+        if hemoguard.authority.permits(1, rights) { return 69 }
+        75
+    }
+}

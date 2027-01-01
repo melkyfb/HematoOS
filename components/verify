@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Hosted unit tests for the portable components. No devices or external effects.
+set -euo pipefail
+cd "$(dirname "$0")"
+unset BLOOD_DB BLOOD_STD_STORE
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+blood --version
+for component in hemofs hemodesktop hemoguard; do
+    printf '\nTesting %s\n' "$component"
+    mkdir "$scratch/$component"
+    cp "$component/"*.blood "$scratch/$component/"
+    (cd "$scratch/$component"; blood test)
+done

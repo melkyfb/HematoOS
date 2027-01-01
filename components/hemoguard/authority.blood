@@ -1,0 +1,47 @@
+namespace hemoguard.authority
+
+/// Experimental bit set, NOT the canonical capability encoding:
+/// 1 read, 2 reversible write, 4 execute, 8 delegate.
+/// Unknown or empty masks fail closed.
+pub fn rights_valid(rights: u64) -> bool { rights != 0 && (rights & 15) == rights }
+
+pub fn permits(granted: u64, requested: u64) -> bool {
+    rights_valid(granted) && rights_valid(requested) &&
+        (granted & requested) == requested
+}
+
+/// A grant has a nonzero generation and expires at an exclusive time.
+/// Trusted broker state, not a model-supplied generation, is authoritative.
+pub fn live(generation: u64, current_generation: u64, expires: u64, now: u64) -> bool {
+    generation != 0 && generation == current_generation && now < expires
+}
+
+/// No implicit wildcard identities or versions in the synthetic model.
+pub fn scope_matches(principal: u64, resource: u64, version: u64, requested_principal: u64, requested_resource: u64, requested_version: u64) -> bool {
+    principal != 0 && resource != 0 && version != 0 &&
+        principal == requested_principal && resource == requested_resource &&
+        version == requested_version
+}
+
+/// Given a live, verified parent grant, only attenuate its rights and expiry.
+/// The resource/version and dedicated child's identity must also be bound by
+/// the broker; this predicate is not a handle minting operation.
+pub fn may_delegate(parent_rights: u64, child_rights: u64, parent_expiry: u64, child_expiry: u64, now: u64) -> bool {
+    permits(parent_rights, 8) && permits(parent_rights, child_rights) &&
+        now < child_expiry && child_expiry <= parent_expiry
+}
+
+/// A numeric action ID denotes an immutable canonical action held by the
+/// trusted broker (including destination, content, resource and operation).
+/// This model does not compute or authenticate the canonical action hash.
+pub fn approval_matches(principal: u64, action: u64, revision: u64, approved_principal: u64, approved_action: u64, approved_revision: u64, expires: u64, now: u64, revoked: bool) -> bool {
+    !revoked && now < expires &&
+        scope_matches(approved_principal, approved_action, approved_revision, principal, action, revision)
+}
+
+/// Inputs are checks supplied independently by the trusted broker.
+/// A provider's proposal is never sufficient authorization. Approval is
+/// always required for this protected-action path; no effect is performed.
+pub fn protected_dispatch(scope_ok: bool, grant_live: bool, rights_ok: bool, approval_ok: bool, lease_owned: bool) -> bool {
+    scope_ok && grant_live && rights_ok && approval_ok && lease_owned
+}

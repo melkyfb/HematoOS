@@ -1,0 +1,63 @@
+namespace hemofs
+
+test "ordered WAL transitions and durability boundaries" {
+    assert journal.advance(0, 1) == 1
+    assert journal.advance(1, 2) == 2
+    assert journal.advance(2, 3) == 3
+    assert journal.advance(3, 4) == 4
+    assert journal.advance(4, 5) == 5
+    assert journal.advance(5, 6) == 6
+    assert journal.advance(6, 7) == 7
+    assert journal.advance(7, 8) == 8
+    assert journal.advance(8, 9) == 9
+    assert journal.advance(9, 10) == 10
+    assert journal.advance(10, 11) == 0
+    assert journal.advance(2, 4) == 0
+    assert journal.advance(5, 7) == 0
+    assert journal.advance(7, 6) == 0
+    assert journal.advance(18446744073709551615, 0) == 0
+    assert !journal.may_ack(0)
+    assert !journal.may_ack(5)
+    assert journal.may_ack(6)
+    assert journal.may_ack(10)
+    assert !journal.may_ack(11)
+    assert !journal.may_reuse_log(9)
+    assert journal.may_reuse_log(10)
+    assert !journal.may_reuse_log(11)
+}
+
+test "recovery stops on malformed committed data and gaps" {
+    assert journal.recovery_action(0, 1, 3, false, false, true) == 1
+    assert journal.recovery_action(0, 1, 3, true, true, true) == 2
+    assert journal.recovery_action(3, 1, 3, true, true, true) == 3
+    assert journal.recovery_action(0, 1, 3, true, false, true) == 0
+    assert journal.recovery_action(0, 1, 3, true, true, false) == 0
+    assert journal.recovery_action(1, 1, 3, true, true, true) == 0
+    assert journal.recovery_action(3, 5, 7, true, true, true) == 0
+    assert journal.recovery_action(0, 0, 3, true, true, true) == 0
+    assert journal.recovery_action(0, 4, 3, true, true, true) == 0
+    assert journal.recovery_action(18446744073709551614, 18446744073709551615, 18446744073709551615, true, true, true) == 2
+    assert journal.recovery_action(18446744073709551615, 0, 1, true, true, true) == 0
+}
+
+test "redo does not overwrite an equal or newer page" {
+    assert journal.redo_action(1, 2, 3) == 2
+    assert journal.redo_action(2, 2, 3) == 1
+    assert journal.redo_action(4, 2, 3) == 1
+    assert journal.redo_action(0, 0, 3) == 0
+    assert journal.redo_action(0, 3, 3) == 0
+}
+
+test "CRC32 known empty and nine byte vectors" {
+    assert journal.crc32_finish(4294967295) == 0
+    let a = journal.crc32_byte(4294967295, 49)
+    let b = journal.crc32_byte(a, 50)
+    let c = journal.crc32_byte(b, 51)
+    let d = journal.crc32_byte(c, 52)
+    let e = journal.crc32_byte(d, 53)
+    let f = journal.crc32_byte(e, 54)
+    let g = journal.crc32_byte(f, 55)
+    let h = journal.crc32_byte(g, 56)
+    let i = journal.crc32_byte(h, 57)
+    assert journal.crc32_finish(i) == 3421780262
+}

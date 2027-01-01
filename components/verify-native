@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Build the pinned compiler, then boot an isolated smoke ELF with the real models.
+set -euo pipefail
+cd "$(dirname "$0")"
+: "${BLOOD_SOURCE:?set BLOOD_SOURCE to a clean checkout of melkyfb/blood}"
+source_dir=$(cd "$BLOOD_SOURCE" && pwd)
+native=$(cd ../platform/native/x86_64 && pwd)
+pin=$(cat "$native/blood.rev")
+[[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+[[ $(git -C "$source_dir" rev-parse HEAD) == "$pin" ]]
+[[ -z $(git -C "$source_dir" status --porcelain --untracked-files=normal) ]]
+unset BLOOD_TOOLCHAIN BLOOD_DB BLOOD_STD_STORE BLOOD_FS_USER BLOOD_FS_LD_SCRIPT
+export BLOOD_JOBS=${BLOOD_JOBS:-2}
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+export BLOOD_FS_COMPILER="$scratch/blood-fs"
+(cd "$source_dir"; blood build --dev blood.drive.main -o "$BLOOD_FS_COMPILER")
+export BLOOD_STD_STORE=0 PATH="$native/tools/freestanding:$PATH"
+mkdir "$scratch/workspace"
+cp -R "$native/freestanding/std" "$native/freestanding/x86" "$scratch/workspace/"
+for component in hemofs hemodesktop hemoguard; do
+    mkdir "$scratch/workspace/$component"
+    cp "$component/package.blood" "$scratch/workspace/$component/"
+    for file in "$component/"*.blood; do
+        case "$file" in */package.blood|*_tests.blood) continue ;; esac
+        cp "$file" "$scratch/workspace/$component/"
+    done
+done
+cp -R native-smoke "$scratch/workspace/smoke"
+printf '%s\n' 'Workspace { members: ["std", "x86", "hemofs", "hemodesktop", "hemoguard", "smoke"] }' > "$scratch/workspace/workspace.blood"
+(
+    cd "$scratch/workspace/smoke"
+    "$BLOOD_FS_COMPILER" check
+    "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$scratch/smoke.elf"
+)
+test -z "$(nm -u "$scratch/smoke.elf")"
+sha256sum "$scratch/smoke.elf"
+disk "$scratch/smoke.elf" "$scratch/smoke.img"
+args=()
+if [[ -n ${QEMU_DATA:-} ]]; then args+=(-L "$QEMU_DATA" -bios "$QEMU_BIOS"); fi
+boot() {
+    local status=0
+    : > "$scratch/debug"
+    timeout 4s qemu-system-x86_64 "${args[@]}" -accel tcg -m 64M -nodefaults \
+        -display none -no-reboot -nic none -boot c \
+        -drive file="$scratch/smoke.img",format=raw,if=ide \
+        -chardev file,id=log,path="$scratch/debug" \
+        -device isa-debugcon,chardev=log,iobase=233,readback="$1" || status=$?
+    [[ $status == 124 ]]
+    printf %s "$2" | cmp - "$scratch/debug"
+    echo "PASS: freestanding portable components input $1 emitted $2"
+}
+boot 5 K
+boot 4 F

@@ -1,0 +1,5 @@
+Package {
+    name: "smoke"
+    entry: "smoke.main"
+    deps: [Dep { name: "hemofs" }, Dep { name: "hemodesktop" }, Dep { name: "hemoguard" }, Dep { name: "x86", allow_ffi: true }]
+}
