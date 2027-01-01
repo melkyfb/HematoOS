@@ -1,5 +1,5 @@
 # Experimental x64 UEFI application boundary. Microsoft x64 ABI.
-# One fixed-size LoaderData allocation and a 64-frame extent experiment.
+# One fixed-size LoaderData allocation and a dynamically populated table of up to eight 64-frame extents.
 # Only for disposable QEMU/OVMF guests; never install on a real EFI partition.
 .section .text
 .globl efi_main
@@ -115,17 +115,17 @@ exited:
     outb %al, $0xe9
     mov $77, %al
     outb %al, $0xe9
-    mov $54, %al
+    mov $56, %al
     outb %al, $0xe9
-    mov $52, %al
+    mov $88, %al
     outb %al, $0xe9
 halt:
     cli
 1:  hlt
     jmp 1b
 
-# Blood validates one uniquely conventional 256 KiB extent in the live map.
-# The bridge exposes all 64 frames and only after exit.
+# Blood validates up to eight nonoverlapping, uniquely conventional extents.
+# Each table entry has its own bitmap. Registration is post-exit only.
 .globl hemo_efi_phase
 hemo_efi_phase:
     mov phase(%rip), %rax
@@ -135,15 +135,27 @@ hemo_efi_phase:
 hemo_efi_pool:
     cmpq $1, phase(%rip)
     jne frame_bad
-    cmpq $0, pool_base(%rip)
-    jne frame_bad
     cmp $4194304, %rcx
     jb frame_bad
     cmp $133955584, %rcx
     ja frame_bad
     test $262143, %rcx
     jnz frame_bad
-    mov %rcx, pool_base(%rip)
+    mov pool_count(%rip), %r8
+    cmp $8, %r8
+    jae frame_bad
+    lea pool_bases(%rip), %r9
+    xor %eax, %eax
+register_scan:
+    cmp %r8, %rax
+    jae register_new
+    cmp (%r9,%rax,8), %rcx
+    je frame_bad
+    inc %rax
+    jmp register_scan
+register_new:
+    mov %rcx, (%r9,%r8,8)
+    incq pool_count(%rip)
     mov $1, %eax
     ret
 
@@ -151,15 +163,23 @@ hemo_efi_pool:
 .macro owned_slot bad
     cmpq $1, phase(%rip)
     jne \bad
-    mov pool_base(%rip), %r8
-    test %r8, %r8
-    jz \bad
-    cmp %r8, %rcx
-    jb \bad
     mov %rcx, %r10
-    sub %r8, %rcx
-    cmp $262144, %rcx
+    lea pool_bases(%rip), %r8
+    xor %eax, %eax
+owned_scan\@:
+    cmp pool_count(%rip), %rax
     jae \bad
+    mov %r10, %rcx
+    sub (%r8,%rax,8), %rcx
+    jb owned_next\@
+    cmp $262144, %rcx
+    jb owned_found\@
+owned_next\@:
+    inc %rax
+    jmp owned_scan\@
+owned_found\@:
+    lea owned_masks(%rip), %r11
+    lea (%r11,%rax,8), %r11
     test $4095, %rcx
     jnz \bad
     shr $12, %rcx
@@ -170,10 +190,10 @@ hemo_efi_pool:
 .globl hemo_efi_claim
 hemo_efi_claim:
     owned_slot frame_bad
-    test %r9, owned_mask(%rip)
+    test %r9, (%r11)
     jnz frame_bad
     # Reserve before touching RAM; a failed scrub leaves the slot pinned.
-    or %r9, owned_mask(%rip)
+    or %r9, (%r11)
     movabs $0x48454d4f504d4d38, %rax
     mov %rax, (%r10)
     mov %rax, 4088(%r10)
@@ -197,7 +217,7 @@ hemo_efi_claim:
 .globl hemo_efi_release
 hemo_efi_release:
     owned_slot frame_bad
-    test %r9, owned_mask(%rip)
+    test %r9, (%r11)
     jz frame_bad
     push %rdi
     mov %r10, %rdi
@@ -210,7 +230,7 @@ hemo_efi_release:
     repe scasq
     jne scrub_bad
     not %r9
-    and %r9, owned_mask(%rip)
+    and %r9, (%r11)
 scrub_ok:
     pop %rdi
     mov $1, %eax
@@ -224,7 +244,7 @@ frame_bad:
 .globl hemo_efi_mark
 hemo_efi_mark:
     owned_slot frame_bad
-    test %r9, owned_mask(%rip)
+    test %r9, (%r11)
     jz frame_bad
     mov %rdx, (%r10)
     mov $1, %eax
@@ -233,7 +253,7 @@ hemo_efi_mark:
 .globl hemo_efi_word
 hemo_efi_word:
     owned_slot word_bad
-    test %r9, owned_mask(%rip)
+    test %r9, (%r11)
     jz word_bad
     mov (%r10), %rax
     ret
@@ -327,7 +347,9 @@ stack_base:
     .space 8
 phase:
     .space 8
-pool_base:
+pool_count:
     .space 8
-owned_mask:
-    .space 8
+pool_bases:
+    .space 64
+owned_masks:
+    .space 64
