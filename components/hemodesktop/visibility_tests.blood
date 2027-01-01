@@ -44,3 +44,21 @@ test "hidden windows never receive pointer or keyboard input" {
     assert window.valid(none) && window.focus(none) == 0
     assert window.cycle_visible(none, 4) == 0
 }
+
+test "visibility shortcuts suppress repeat and extended keys and preserve capture" {
+    assert visibility.key_input(0, 15) == 65
+    assert visibility.key_input(1, 50) == 131
+    assert visibility.key_input(3, 50) == 3
+    assert visibility.key_input(3, 178) == 1
+    assert visibility.key_input(1, 19) == 197
+    assert visibility.key_input(5, 147) == 1
+    assert visibility.key_input(0, 224) == 8
+    assert visibility.key_input(8, 50) == 0
+    assert visibility.key_input(48, 15) == 18446744073709551615
+    let scene = window.initial()
+    assert visibility.key_mask(scene, 3, 2) == 1
+    assert visibility.key_mask(scene, 1, 3) == 3
+    let drag = window.update(scene, 8, 6, true)
+    assert visibility.key_mask(drag, 3, 2) == 3
+    assert visibility.key_mask(drag, 1, 3) == 1
+}
