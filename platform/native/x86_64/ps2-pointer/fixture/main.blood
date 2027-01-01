@@ -5,6 +5,7 @@ namespace pointerfixture
 @overflow(wrap)
 pub fn main() -> u8 {
     provide { x86.Ports, x86.Cpu } {
+        if x86.Ports.in8(233) == 234 { return window.run() }
         if !controller.init() { return 70 }
         x86.Ports.out8(233, 82)
         loop (x: u64 = 16, y: u64 = 16, pressed: bool = false, focus: u64 = 1, moved: bool = false, clicked: bool = false, released: bool = false, partial: u64 = 0, stage: u64 = 0, queue: u64 = 0, count: u64 = 0, tries: u64 = 0) {

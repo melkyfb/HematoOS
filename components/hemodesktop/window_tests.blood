@@ -1,0 +1,35 @@
+namespace hemodesktop
+
+test "title capture raises, moves and preserves the other window" {
+    let initial = window.initial()
+    assert window.valid(initial)
+    assert window.hit(initial, 26, 12) == 2
+    let press = window.update(initial, 8, 6, true)
+    assert window.focus(press) == 1 && window.capture(press) == 1 && window.front(press) == 1
+    let drag = window.update(press, 24, 14, true)
+    assert window.left(drag, 1) == 20 && window.top(drag, 1) == 12
+    assert window.left(drag, 2) == 24 && window.top(drag, 2) == 8
+    assert window.hit(drag, 26, 14) == 1
+    let clamped = window.update(drag, 63, 47, true)
+    assert window.left(clamped, 1) == 40 && window.top(clamped, 1) == 32
+    let corner = window.update(clamped, 0, 0, true)
+    assert window.left(corner, 1) == 0 && window.top(corner, 1) == 0
+    let release = window.update(drag, 24, 14, false)
+    assert window.capture(release) == 0 && !window.held(release) && window.focus(release) == 1
+    assert window.update(release, 30, 10, false) == release
+    let other = window.update(release, 30, 10, true)
+    assert window.focus(other) == 2 && window.capture(other) == 2 && window.hit(other, 26, 14) == 2
+}
+
+test "body and background presses never start a drag; invalid scene is denied" {
+    let initial = window.initial()
+    let body = window.update(initial, 8, 12, true)
+    assert window.focus(body) == 1 && window.capture(body) == 0
+    assert window.update(body, 63, 47, true) == body
+    let clear = window.update(window.update(body, 8, 12, false), 63, 47, true)
+    assert window.focus(clear) == 0 && window.capture(clear) == 0 && window.front(clear) == 1
+    assert window.update(clear, 25, 10, true) == clear
+    assert window.update(initial, 64, 0, true) == 0
+    assert window.update(initial | 549755813888, 0, 0, true) == 0
+    assert !window.valid(0)
+}
