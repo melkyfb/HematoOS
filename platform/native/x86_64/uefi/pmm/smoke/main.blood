@@ -145,32 +145,32 @@ pub fn main() -> u8 {
         if ninth == 0 || !unique(count, ninth, limit) || firmware.Handoff.pool(ninth) != 0 { return 77 }
         // Keep all 512 pages live simultaneously. Recompute the same
         // descending addresses from the immutable final map on each pass.
-        loop (ceiling: u64 = 134217728, region: u64 = 0) {
-            if region == registered { break }
+        loop (ceiling: u64 = 134217728, extent_index: u64 = 0) {
+            if extent_index == registered { break }
             let base = choose(count, ceiling, limit)
             if base == 0 { return 77 }
             loop (slot: u64 = 0) {
                 if slot == 64 { break }
                 let address = core.frames.address(base, 1 << slot)
                 if firmware.Handoff.claim(address) != 1 || firmware.Handoff.word(address) != 0 ||
-                    firmware.Handoff.mark(address, region * 64 + slot + 1) != 1 { return 77 }
+                    firmware.Handoff.mark(address, extent_index * 64 + slot + 1) != 1 { return 77 }
                 continue(slot + 1)
             }
-            continue(base, region + 1)
+            continue(base, extent_index + 1)
         }
-        loop (ceiling: u64 = 134217728, region: u64 = 0) {
-            if region == registered { break }
+        loop (ceiling: u64 = 134217728, extent_index: u64 = 0) {
+            if extent_index == registered { break }
             let base = choose(count, ceiling, limit)
             loop (slot: u64 = 0) {
                 if slot == 64 { break }
                 let address = core.frames.address(base, 1 << slot)
-                if firmware.Handoff.word(address) != region * 64 + slot + 1 ||
+                if firmware.Handoff.word(address) != extent_index * 64 + slot + 1 ||
                     firmware.Handoff.release(address) != 1 || firmware.Handoff.word(address) != denied ||
                     firmware.Handoff.claim(address) != 1 || firmware.Handoff.word(address) != 0 ||
                     firmware.Handoff.release(address) != 1 { return 77 }
                 continue(slot + 1)
             }
-            continue(base, region + 1)
+            continue(base, extent_index + 1)
         }
         85
     }
