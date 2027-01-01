@@ -1,0 +1,135 @@
+namespace shell.hemofs
+
+/// Bounded experimental HemoFS append-only file log in a dedicated extent
+/// immediately AFTER the FAT32 logical volume. It is not the full B-tree
+/// format. Eight ordered redo/commit pairs, one short named text file.
+/// Scratch: 0x2a000..0x2a800; exclusively owned by the idle boot shell.
+/// Never write on missing, invalid, torn or exhausted media. ATA writes
+/// complete FLUSH CACHE before returning; a commit follows a durable redo.
+@overflow(wrap)
+fn clear(address: u64) needs { x86.Mmio } {
+    loop (i: u64 = 0) {
+        if i == 512 { break }
+        x86.Mmio.write64(address + i, 0)
+        continue(i + 8)
+    }
+}
+
+@overflow(wrap)
+fn copy(source: u64, target: u64) needs { x86.Mmio } {
+    loop (i: u64 = 0) {
+        if i == 512 { break }
+        x86.Mmio.write64(target + i, x86.Mmio.read64(source + i))
+        continue(i + 8)
+    }
+}
+
+@overflow(wrap)
+fn zero(address: u64, start: u64) -> bool needs { x86.Mmio } {
+    loop (i: u64 = start) {
+        if i == 512 { return true }
+        if x86.Mmio.read8(address + i) != 0 { return false }
+        continue(i + 1)
+    }
+}
+
+/// IEEE CRC32, same byte order as the portable HemoFS journal fixture.
+@overflow(wrap)
+fn crc(address: u64, length: u64) -> u64 needs { x86.Mmio } {
+    loop (i: u64 = 0, state: u64 = 4294967295) {
+        if i == length { return state ^ 4294967295 }
+        let next = loop (bit: u64 = 0, value: u64 = state ^ x86.Mmio.read8(address + i).to_u64()) {
+            if bit == 8 { break value }
+            let mask = if (value & 1) != 0 { 3988292384 } else { 0 }
+            continue(bit + 1, (value >> 1) ^ mask)
+        }
+        continue(i + 1, next)
+    }
+}
+
+@overflow(wrap)
+fn valid_name(name: u64) -> bool {
+    loop (i: u64 = 0, padding: bool = false) {
+        if i == 8 { return true }
+        let c = (name >> (i * 8)) & 255
+        if c == 32 && i != 0 { continue(i + 1, true) }
+        if padding || !((c >= 65 && c <= 90) || (c >= 48 && c <= 57)) { return false }
+        continue(i + 1, padding)
+    }
+}
+
+@overflow(wrap)
+fn valid_redo(sequence: u64) -> bool needs { x86.Mmio } {
+    let length = x86.Mmio.read64(172056)
+    if x86.Mmio.read64(172032) != 3550038626094892360 || x86.Mmio.read64(172040) != sequence ||
+        !valid_name(x86.Mmio.read64(172048)) || length == 0 || length > 64 ||
+        x86.Mmio.read64(172128) != crc(172032, 96) || !zero(172032, 104) { return false }
+    loop (i: u64 = 0) {
+        if i == 64 { return true }
+        let c = x86.Mmio.read8(172064 + i)
+        if (i < length && (c < 32 || c > 126)) || (i >= length && c != 0) { return false }
+        continue(i + 1)
+    }
+}
+
+/// 0..8 = valid committed count, 16+count = retain previous, read-only
+/// after a nonzero uncommitted redo. 255 = reject media. Every committed
+/// pair must be contiguous, bound to the exact redo, and valid.
+/// Latest valid record is copied into 0x2a600, not exposed until success.
+@overflow(wrap)
+pub fn scan() -> u64 needs { x86.Mmio, x86.Ports, x86.Cpu } {
+    if x86.ata.capacity() != 131089 || !x86.ata.read(131072, 173056) ||
+        x86.Mmio.read64(173056) != 3550894020371498312 || x86.Mmio.read64(173064) != 1 ||
+        x86.Mmio.read64(173072) != 8 || !zero(173056, 24) { return 255 }
+    clear(173568)
+    loop (i: u64 = 0, count: u64 = 0, gap: bool = false, torn: bool = false) {
+        if i == 8 { return if torn { count + 16 } else { count } }
+        if !x86.ata.read(131073 + i * 2, 172032) || !x86.ata.read(131074 + i * 2, 172544) { return 255 }
+        if zero(172544, 0) {
+            let dirty = !zero(172032, 0)
+            if gap && dirty { return 255 }
+            continue(i + 1, count, true, torn || dirty)
+        }
+        if gap || !valid_redo(i + 1) ||
+            x86.Mmio.read64(172544) != 3554550957390775624 ||
+            x86.Mmio.read64(172552) != i + 1 ||
+            x86.Mmio.read64(172560) != x86.Mmio.read64(172128) ||
+            x86.Mmio.read64(172568) != crc(172544, 24) || !zero(172544, 32) { return 255 }
+        if count != 0 && x86.Mmio.read64(173584) != x86.Mmio.read64(172048) { return 255 }
+        copy(172032, 173568)
+        continue(i + 1, count + 1, false, false)
+    }
+}
+
+pub fn present(state: u64) -> bool {
+    state != 255 && (state & 15) != 0
+}
+
+@overflow(wrap)
+pub fn put(name: u64, start: u64, length: u64) -> bool needs { x86.Mmio, x86.Ports, x86.Cpu } {
+    if !valid_name(name) || length == 0 || length > 64 { return false }
+    let count = scan()
+    if count >= 8 || (count != 0 && x86.Mmio.read64(173584) != name) { return false }
+    clear(172032)
+    x86.Mmio.write64(172032, 3550038626094892360)
+    x86.Mmio.write64(172040, count + 1)
+    x86.Mmio.write64(172048, name)
+    x86.Mmio.write64(172056, length)
+    loop (i: u64 = 0) {
+        if i == length { break }
+        let c = x86.Mmio.read8(start + i)
+        if c < 32 || c > 126 { return false }
+        x86.Mmio.write8(172064 + i, c)
+        continue(i + 1)
+    }
+    let check = crc(172032, 96)
+    x86.Mmio.write64(172128, check)
+    if !valid_redo(count + 1) || !x86.ata.write(131073 + count * 2, 172032) { return false }
+    clear(172544)
+    x86.Mmio.write64(172544, 3554550957390775624)
+    x86.Mmio.write64(172552, count + 1)
+    x86.Mmio.write64(172560, check)
+    x86.Mmio.write64(172568, crc(172544, 24))
+    if !x86.ata.write(131074 + count * 2, 172544) { return false }
+    scan() == count + 1
+}

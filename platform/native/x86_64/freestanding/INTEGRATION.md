@@ -36,3 +36,22 @@ The same fault is exercised in a background job, then the shell runs another
 normal program. This proves recovery on this limited BIOS process ABI, not
 arbitrary process preemption or production isolation. The fixture contains
 only a deliberate fault and is assembled with the existing user linker script.
+
+## HemoFS mounted text-log checkpoint
+
+A dedicated 17-sector append-only HemoFS trial extent starts at LBA 131072
+(outside the FAT32 BPB logical volume). `volume --hemo` initializes a
+versioned header and eight empty redo/commit pairs. `cd /hemo`, `ls`,
+`put NAME TEXT` and `cat NAME` access one short regular file (up to eight
+committed versions, max 64 ASCII bytes). The owner is the idle kernel shell;
+there is no direct process syscall access to this extent yet. FAT32 remains
+for loading programs and files under /disk. Do not use with real data.
+
+Every committed pair binds its sequence and CRC to the exact redo. The
+ATA driver flushes each sector before publication. After a cold reboot,
+a nonzero uncommitted tail retains the last committed record read-only;
+inconsistent commits, gaps, unknown headers and corrupt checksums deny mount.
+No transaction reuse, allocator, B-tree, multi-file namespace, authenticity,
+or general fsck is promised. The new native format is a trial text log, not
+the eventual HemoFS on-disk ABI; the existing portable HemoFS fixture
+remains the reference for metadata intent and tree design.

@@ -4,10 +4,10 @@
 as --64 -o "$tmp/fault.o" "$here/shell-fault.S"
 ld -T "$here/program.ld" -o "$tmp/fault.elf" "$tmp/fault.o"
 disk "$tmp/shell.elf" "$tmp/shell.img"
-volume "$tmp/shell-data.img" --program "$tmp/hello.elf" --elf "answer=$tmp/answer.elf" --elf "fault=$tmp/fault.elf"
+volume "$tmp/shell-data.img" --hemo --program "$tmp/hello.elf" --elf "answer=$tmp/answer.elf" --elf "fault=$tmp/fault.elf"
 # Exercise flush latency on a fully allocated image, as after archive extraction.
 cp --sparse=never --reflink=never "$tmp/shell-data.img" "$tmp/full.img"
-timeout 85s keyboard-test "$tmp/shell.img" "$tmp/full.img"
+timeout 100s keyboard-test "$tmp/shell.img" "$tmp/full.img"
 python3 - "$tmp/full.img" <<'PY'
 import sys
 with open(sys.argv[1], "rb") as disk:
@@ -16,4 +16,19 @@ with open(sys.argv[1], "rb") as disk:
     disk.seek(2081 * 512)
     assert disk.read(6) == b"Hello\n"
 PY
-BLOOD_REBOOT_TEST=1 timeout 25s keyboard-test "$tmp/shell.img" "$tmp/full.img"
+BLOOD_REBOOT_TEST=1 timeout 35s keyboard-test "$tmp/shell.img" "$tmp/full.img"
+
+# Corrupt only private copies. A torn tail retains the latest committed text
+# read-only; a damaged committed record prevents mounting. Neither may write.
+for mode in torn corrupt; do
+    cp --reflink=auto "$tmp/full.img" "$tmp/hemo-$mode.img"
+    python3 - "$tmp/hemo-$mode.img" "$mode" <<'PY'
+import sys
+with open(sys.argv[1], "r+b") as disk:
+    disk.seek((131077 if sys.argv[2] == "torn" else 131076) * 512)
+    disk.write(b"X")
+PY
+    sha256sum "$tmp/hemo-$mode.img" > "$tmp/hemo-$mode.sha"
+    BLOOD_HEMO_RECOVERY="$mode" timeout 35s keyboard-test "$tmp/shell.img" "$tmp/hemo-$mode.img"
+    sha256sum -c "$tmp/hemo-$mode.sha"
+done

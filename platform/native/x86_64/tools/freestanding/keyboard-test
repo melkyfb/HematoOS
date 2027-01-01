@@ -58,14 +58,33 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         assert "QMP" in json.loads(vm.stdout.readline())
         command("qmp_capabilities")
-        if os.getenv("BLOOD_REBOOT_TEST"):
+        if os.getenv("BLOOD_HEMO_RECOVERY"):
+            expect(b"help\n> ")
+            mode = os.environ["BLOOD_HEMO_RECOVERY"]
+            type_line("cd /hemo")
+            if mode == "torn":
+                expect(b"cd /hemo\n> ")
+                type_line("cat note")
+                expect(b"persisted\n> ")
+                type_line("put note reject")
+                expect(b"write error\n> ")
+            elif mode == "corrupt":
+                expect(b"mount error\n> ")
+            else:
+                raise RuntimeError("unknown recovery test")
+            print("PASS: HemoFS recovery", mode)
+        elif os.getenv("BLOOD_REBOOT_TEST"):
             expect(b"help\n> ")
             assert log.read_bytes().startswith(b"Kernel ready\n"), log.read_bytes()
             type_line("cd docs")
             expect(b"cd docs\n> ")
             type_line("cat todo")
             expect(b"persist\n> ")
-            print("PASS: persisted FAT32 subdirectory after reboot")
+            type_line("cd /hemo")
+            expect(b"cd /hemo\n> ")
+            type_line("cat note")
+            expect(b"persisted\n> ")
+            print("PASS: persisted FAT32 subdirectory and HemoFS journal after reboot")
         elif len(sys.argv) == 3:
             expect(b"help\n> ")
             assert log.read_bytes().startswith(b"Kernel ready\n"), log.read_bytes()
@@ -76,7 +95,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 ("run absent", b"run error"), ("run program", b"exit 42"), ("cat", b"Hello"), ("bad", b"unknown"),
                 ("put first two words", b"saved"), ("mv first next", b"saved"),
                 ("cat next", b"two words"), ("rm next", b"saved"), ("cat next", b"read error"),
-                ("cd ..", b"cd .."), ("ls", b"disk rom"), ("cd rom", b"cd rom"),
+                ("cd ..", b"cd .."), ("ls", b"disk rom hemo"), ("cd rom", b"cd rom"),
                 ("cat id", b"Blood"), ("cd /disk", b"cd /disk"), ("pwd", b"/disk"),
                 ("^", b"pwd\n/disk"), ("history", b"pwd\nhistory"),
                 ("spawn answer", b"pid 8"), ("spawn program", b"pid 3"),
@@ -93,6 +112,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 ("cd docs", b"cd docs"), ("pwd", b"/disk/DOCS"),
                 ("put todo persist", b"saved"), ("cd ..", b"cd .."),
                 ("cd docs", b"cd docs"), ("cat todo", b"persist"), ("cd ..", b"cd .."),
+                ("cd /hemo", b"cd /hemo"), ("pwd", b"/hemo"), ("ls", b"empty"),
+                ("put note first", b"saved"), ("ls", b"NOTE"), ("cat note", b"first"),
+                ("put note persisted", b"saved"), ("cat note", b"persisted"),
+                ("put other nope", b"write error"), ("cd /disk", b"cd /disk"),
                 ("clear", b"clear"), ("echo Blood", b"Blood"),
             ]:
                 type_line(line)

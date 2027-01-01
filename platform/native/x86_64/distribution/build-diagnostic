@@ -40,12 +40,12 @@ for elf in "$scratch/"*.elf; do
     [[ -z "$undefined" ]] || { echo "Unresolved ELF symbols in $elf" >&2; exit 1; }
 done
 disk "$scratch/shell.elf" "$scratch/boot.img"
-volume "$scratch/data.img" --program "$scratch/hello.elf" --elf "answer=$scratch/answer.elf" --elf "fault=$scratch/fault.elf"
+volume "$scratch/data.img" --hemo --program "$scratch/hello.elf" --elf "answer=$scratch/answer.elf" --elf "fault=$scratch/fault.elf"
 # The keyboard and persistence tests intentionally change the data image.
 # Test copies only, leaving the distributable raw images pristine.
 cp -- "$scratch/boot.img" "$scratch/test-boot.img"
 cp -- "$scratch/data.img" "$scratch/test-data.img"
-timeout 120s keyboard-test "$scratch/test-boot.img" "$scratch/test-data.img"
+timeout 150s keyboard-test "$scratch/test-boot.img" "$scratch/test-data.img"
 BLOOD_REBOOT_TEST=1 timeout 45s keyboard-test "$scratch/test-boot.img" "$scratch/test-data.img"
 mkdir "$scratch/artifact"
 for image in boot data; do
