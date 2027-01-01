@@ -1,0 +1,27 @@
+namespace hemodesktop
+
+test "minimized layers reveal the prior window and never receive hit or focus" {
+    let scene = window.initial()
+    let hidden = visibility.minimize(scene, 3, 2)
+    assert hidden == 1
+    assert visibility.hit(scene, hidden, 26, 14) == 1
+    assert visibility.hit(scene, hidden, 40, 16) == 0
+    assert visibility.focused(scene, hidden) == 0
+    assert visibility.color(scene, hidden, 26, 14, 0) == framebuffer.rgb(0, 160, 40, 70)
+    assert visibility.color(scene, hidden, 40, 16, 1) == framebuffer.rgb(1, 20, 30, 40)
+    let restored = visibility.restore(scene, hidden, 2)
+    assert restored == 3 && visibility.focused(scene, restored) == 2
+    assert visibility.color(scene, restored, 26, 14, 0) == window_render.color(scene, 26, 14, 0)
+    assert visibility.minimize(scene, hidden, 1) == 0
+}
+
+test "visibility changes preserve capture and reject malformed masks" {
+    let scene = window.initial()
+    let held = window.update(scene, 8, 6, true)
+    assert visibility.minimize(held, 3, 1) == 3
+    assert visibility.restore(held, 1, 2) == 1
+    assert visibility.minimize(scene, 4, 1) == 4
+    assert visibility.restore(scene, 0, 3) == 4
+    assert visibility.color(scene, 4, 8, 8, 0) == 18446744073709551615
+    assert window_render.decorate(scene, 2, 8, 8, 0) == 18446744073709551615
+}

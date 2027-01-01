@@ -5,10 +5,20 @@ namespace hemodesktop.window_render
 @overflow(wrap)
 pub fn color(state: u64, x: u64, y: u64, format: u64) -> u64 {
     if !hemodesktop.window.valid(state) || x >= 64 || y >= 48 || format > 1 { return 18446744073709551615 }
-    let id = hemodesktop.window.hit(state, x, y)
+    decorate(state, hemodesktop.window.hit(state, x, y), x, y, format)
+}
+
+/// Render an explicitly selected visible layer or the background. Refuse
+/// forged layer IDs or coordinates outside that layer before subtraction.
+@overflow(wrap)
+pub fn decorate(state: u64, id: u64, x: u64, y: u64, format: u64) -> u64 {
+    if !hemodesktop.window.valid(state) || x >= 64 || y >= 48 || format > 1 || id > 2 { return 18446744073709551615 }
     if id == 0 { return hemodesktop.framebuffer.rgb(format, 20, 30, 40) }
-    let local_x = x - hemodesktop.window.left(state, id)
-    let local_y = y - hemodesktop.window.top(state, id)
+    let left = hemodesktop.window.left(state, id)
+    let top = hemodesktop.window.top(state, id)
+    if x < left || x >= left + 24 || y < top || y >= top + 16 { return 18446744073709551615 }
+    let local_x = x - left
+    let local_y = y - top
     if local_x == 0 || local_x == 23 || local_y == 0 || local_y == 15 {
         return hemodesktop.framebuffer.rgb(format, 220, 225, 235)
     }
