@@ -100,3 +100,24 @@ the same implementation. The raw disk hash must not change across the
 session. This is one-way, kernel-owned graphics in the disposable BIOS VM,
 not a general graphics driver, client application isolation, mouse support,
 UEFI integration, or a production desktop.
+
+## Local HemoGuard proposal boundary checkpoint
+
+The idle kernel shell exposes a single synthetic `guard` task. Its record,
+seal, registry, queue, approval revision and bounded effect word occupy
+0x2a800..0x2a830, disjoint from the text-log scratch and initialized only
+on bootstrap. The private state is volatile; cold boot destroys approval,
+not reconstructs it. A fixed local substitute for a validated Milo proposal
+can only reach PENDING. Only an explicit `guard approve` command binds the
+fixed action and READY revision. Dispatch separately requires the scoped
+grant, approval, exact queue/registry ticket and synthetic lease. It publishes
+RUNNING and consumes the ticket before changing one private RAM word, then
+verifies readback and advances the receipt. Repeated, foreign, revoked or
+unapproved requests are denied. There is no real model or external effect.
+
+A dedicated Ring 3 fixture attempts to read the private broker record and
+must fault 14; an independent process must still run. The keyboard test
+checks the approval boundary, effect and replay refusal, cold boot reset,
+revocation and unchanged disk bytes through the native and packaged paths.
+No production authentication, real clock, durable fencing, agent process,
+network, file action or hosted Milo JSON transport is claimed.

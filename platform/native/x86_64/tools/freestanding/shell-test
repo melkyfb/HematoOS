@@ -3,8 +3,10 @@ build-shell "$tmp/shell.elf"
 (cd freestanding/answer; BLOOD_FS_USER=1 "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/answer.elf")
 as --64 -o "$tmp/fault.o" "$here/shell-fault.S"
 ld -T "$here/program.ld" -o "$tmp/fault.elf" "$tmp/fault.o"
+as --64 -o "$tmp/guard.o" "$here/shell-guard-fault.S"
+ld -T "$here/program.ld" -o "$tmp/guard.elf" "$tmp/guard.o"
 disk "$tmp/shell.elf" "$tmp/shell.img"
-volume "$tmp/shell-data.img" --hemo --program "$tmp/hello.elf" --elf "answer=$tmp/answer.elf" --elf "fault=$tmp/fault.elf"
+volume "$tmp/shell-data.img" --hemo --program "$tmp/hello.elf" --elf "answer=$tmp/answer.elf" --elf "fault=$tmp/fault.elf" --elf "guard=$tmp/guard.elf"
 # Exercise flush latency on a fully allocated image, as after archive extraction.
 cp --sparse=never --reflink=never "$tmp/shell-data.img" "$tmp/full.img"
 timeout 100s keyboard-test "$tmp/shell.img" "$tmp/full.img"
@@ -37,3 +39,8 @@ done
 sha256sum "$tmp/full.img" > "$tmp/desktop.sha"
 BLOOD_DESKTOP_TEST=1 timeout 45s keyboard-test "$tmp/shell.img" "$tmp/full.img"
 sha256sum -c "$tmp/desktop.sha"
+
+# A cancelled volatile task may not touch even its private effect word or disk.
+sha256sum "$tmp/full.img" > "$tmp/guard-revoke.sha"
+BLOOD_GUARD_REVOKE_TEST=1 timeout 45s keyboard-test "$tmp/shell.img" "$tmp/full.img"
+sha256sum -c "$tmp/guard-revoke.sha"

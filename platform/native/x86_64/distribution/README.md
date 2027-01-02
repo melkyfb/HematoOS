@@ -56,6 +56,13 @@ checkpoint. F changes the focused window and z-order; Q halts the guest.
 Restart the VM to return to HemoShell. This is a one-way VGA demo with no
 client applications or mouse support in the integrated kernel yet.
 
+Before entering the desktop, try the local synthetic HemoGuard flow:
+`guard status`, `guard propose`, `guard run` (denied), `guard approve`,
+`guard run`, `guard value`, then `guard run` again (denied). The only approved
+effect is a fixed private RAM word. The proposal is a stand-in for the Milo
+boundary, not a running model or real agent. Cold boot resets all volatile
+approvals. No host file, connector, network call or durable effect is used.
+
 ## Build locally
 
 Install Blood 0.0.28 bootstrap, LLVM/Clang 23, GNU binutils, Python 3 and
@@ -70,7 +77,8 @@ platform/native/x86_64/distribution/build-diagnostic ./integration-artifacts
 
 The builder converts the raw boot/data files to standalone QCOW2 and checks
 byte equivalence. It boots independent QCOW2 copies through the shell,
-process fault, HemoFS, cold-reboot and graphical scanout tests before packaging the pristine
+process fault, HemoFS, cold-reboot, graphical scanout and local HemoGuard
+tests before packaging the pristine
 images, checksum manifest, provenance and launcher. The pristine image
 checksums must remain unchanged across guest testing. The separate native CI
 covers raw images, torn-tail recovery and corruption refusal.

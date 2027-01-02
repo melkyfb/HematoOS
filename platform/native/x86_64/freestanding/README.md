@@ -509,7 +509,7 @@ qemu-system-x86_64 -m 64M -boot c -nic none \
 ```
 
 The shell build helper assembles the native packages and the portable
-HemoDesktop package in a private temporary workspace, leaving the native
+HemoDesktop and HemoGuard packages in a private temporary workspace, leaving the native
 workspace and your checkout unchanged. Use it instead of a direct shell build.
 
 Type `help` for commands. Input is limited to 64 characters including the
