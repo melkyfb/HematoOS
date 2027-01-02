@@ -28,6 +28,9 @@ export BLOOD_STD_STORE=0
     cd demo
     "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/demo.elf"
 )
+# Exercise the integrated boot path early. The independent hardware suites
+# still run below after the shell passes; do not defer loader failures.
+source "$here/shell-test"
 test -z "$(nm -u "$tmp/demo.elf")"
 objdump -d "$tmp/demo.elf" > "$tmp/demo.asm"
 for instruction in pause cpuid mfence int3 str; do
@@ -88,7 +91,6 @@ source "$here/storage-test"
 (cd freestanding/terminal; "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/terminal.elf")
 disk "$tmp/terminal.elf" "$tmp/terminal.img"
 timeout 30s keyboard-test "$tmp/terminal.img"
-source "$here/shell-test"
 disk "$tmp/dispatch.elf" "$tmp/dispatch.img"
 boot 233 LT dispatch
 (args+=(-smp 4); boot 233 LT dispatch)

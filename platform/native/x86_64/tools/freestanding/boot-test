@@ -64,6 +64,33 @@ timeout 4s qemu-system-x86_64 "${args[@]}" -accel tcg -m 64M -nodefaults \
 [[ $status == 124 ]]
 printf C | cmp - "$tmp/log"
 echo 'PASS: full kernel staging with maximum user ELF'
+# Move actual executable payload past the original 48 KiB read boundary.
+# Zero its old bytes so a short BIOS transfer cannot accidentally succeed.
+python3 - "$tmp/kernel.elf" "$tmp/wide-kernel.elf" <<'PY'
+import pathlib, struct, sys
+source = bytearray(pathlib.Path(sys.argv[1]).read_bytes())
+phoff = struct.unpack_from("<Q", source, 32)[0]
+old, length = struct.unpack_from("<Q", source, phoff+8)[0], struct.unpack_from("<Q", source, phoff+32)[0]
+assert old >= phoff + 112 and 0 < length <= 65024 - 49152
+code = source[old:old+length]
+assert len(code) == length and len(source) <= 49152
+source[old:old+length] = bytes(length)
+source.extend(bytes(65024 - len(source)))
+source[49152:49152+length] = code
+struct.pack_into("<Q", source, phoff+8, 49152)
+pathlib.Path(sys.argv[2]).write_bytes(source)
+PY
+bios_boot "$tmp/wide-kernel.elf" C wide-kernel
+# The bigger split profile is still forbidden; do not change user ABI.
+if ./disk --user "$tmp/max-user" "$tmp/wide-kernel.elf" "$tmp/too-wide-user.img" 2>"$tmp/error"; then exit 1; fi
+grep -q '49152 bytes' "$tmp/error"
+test ! -e "$tmp/too-wide-user.img"
+cp "$tmp/wide-kernel.elf" "$tmp/overflow-kernel.elf"
+truncate -s 65025 "$tmp/overflow-kernel.elf"
+if ./disk "$tmp/overflow-kernel.elf" "$tmp/too-wide.img" 2>"$tmp/error"; then exit 1; fi
+grep -q '65024 bytes' "$tmp/error"
+test ! -e "$tmp/too-wide.img"
+echo 'PASS: wide standalone BIOS read and unchanged split limits'
 sed 's/0x200000/0x280000/' kernel.ld > "$tmp/relocated.ld"
 ./build "$src" "$tmp/moved" "$tmp/relocated.ld"
 bios_boot "$tmp/moved" B

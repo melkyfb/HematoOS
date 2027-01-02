@@ -60,6 +60,7 @@ with tempfile.TemporaryDirectory() as tmp:
         command("qmp_capabilities")
         if os.getenv("BLOOD_REBOOT_TEST"):
             expect(b"help\n> ")
+            assert log.read_bytes().startswith(b"Kernel ready\n"), log.read_bytes()
             type_line("cd docs")
             expect(b"cd docs\n> ")
             type_line("cat todo")
@@ -67,6 +68,7 @@ with tempfile.TemporaryDirectory() as tmp:
             print("PASS: persisted FAT32 subdirectory after reboot")
         elif len(sys.argv) == 3:
             expect(b"help\n> ")
+            assert log.read_bytes().startswith(b"Kernel ready\n"), log.read_bytes()
             for line, output in [
                 ("help", b"clear halt"), ("ls", b"NOTE.TXT\nPROGRAM.ELF\nANSWER.ELF"),
                 ("cat", b"new"), ("write hello", b"saved"), ("cat", b"hello"),

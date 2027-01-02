@@ -243,11 +243,12 @@ pub fn main() -> u8 {
             if !x86.processes.run(pid) { return 1 }
             return 2
         }
-        x86.legacy.remap_masked()
-        x86.Atomic.store(170680, 0)
-        if !x86.spaces.pool_init() { return 49 }
-        x86.processes.init()
+        let boot = x86.kernel.boot()
+        if boot != 0 { return boot }
         x86.console.clear()
+        // Kernel ready\n
+        text(8223692102479013195)
+        text(44986294629)
         x86.Mmio.write8(167944, 0)
         x86.Mmio.write64(169976, 0)
         // Blood shell - type help\n
