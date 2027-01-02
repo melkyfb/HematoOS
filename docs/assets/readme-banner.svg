@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="title description">
+  <title id="title">HematoOS — The computer manages resources. People manage their goals.</title>
+  <desc id="description">Dark graphite banner for the Blood-native agent-native operating system, with crimson geometric linework.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#12131b"/><stop offset="1" stop-color="#0a0b10"/></linearGradient>
+    <linearGradient id="line"><stop stop-color="#fa526a"/><stop offset="1" stop-color="#5e2533"/></linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse"><path d="M36 0H0V36" fill="none" stroke="#f25b70" stroke-opacity=".075"/></pattern>
+    <radialGradient id="glow"><stop stop-color="#602b3c" stop-opacity=".5"/><stop offset="1" stop-color="#130f1a" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1280" height="320" rx="18" fill="url(#bg)"/>
+  <rect x="1" y="1" width="1278" height="318" rx="17" fill="none" stroke="#302632"/>
+  <path d="M818 1H1262Q1279 1 1279 18V302Q1279 319 1262 319H818Z" fill="url(#grid)"/>
+  <circle cx="1052" cy="158" r="164" fill="url(#glow)"/>
+  <path d="M833 32h-58m58 256h-58M1230 32h-52m52 256h-52" stroke="#533440" stroke-width="1.5"/>
+  <g transform="translate(972 76)" stroke-linejoin="round"><path d="M80 12L142 48V120L80 156L18 120V48Z" fill="#1a181f" stroke="#f65065" stroke-width="2"/>
+<path d="M80 38L120 61V107L80 130L40 107V61Z" fill="none" stroke="#ff8690" stroke-width="2"/>
+<path d="M80 38V12M120 61L142 48M120 107L142 120M80 130V156M40 107L18 120M40 61L18 48" stroke="#a33549"/>
+<circle cx="80" cy="84" r="19" fill="#ff5269"/><path d="M80 70v28M66 84h28" stroke="#170e17" stroke-width="3"/></g>
+  <circle cx="930" cy="160" r="3" fill="#fa526a"/><circle cx="1174" cy="160" r="3" fill="#fa526a"/>
+  <path d="M930 160h32M1142 160h32" stroke="#a44659" stroke-width="1.5"/>
+  <path d="M58 43h50" stroke="#ff5c73" stroke-width="4" stroke-linecap="round"/>
+  <text x="58" y="76" fill="#ff8997" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" letter-spacing="2.6" font-weight="600">AGENT-NATIVE OPERATING SYSTEM</text>
+  <text x="54" y="156" fill="#f8f5f7" font-family="DejaVu Sans, Arial, sans-serif" font-size="76" font-weight="700" letter-spacing="-2.5">HematoOS</text>
+  <text x="58" y="205" fill="#d4cbd2" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="400">The computer manages resources. People manage their goals.</text>
+  <path d="M58 247H759" stroke="url(#line)" stroke-width="2"/>
+  <text x="58" y="278" fill="#a99fa9" font-family="DejaVu Sans Mono, monospace" font-size="15" letter-spacing="1.3">KERNEL / AGENTS / CAPABILITIES</text>
+  <text x="1219" y="278" text-anchor="end" fill="#b26675" font-family="DejaVu Sans Mono, monospace" font-size="15" letter-spacing="2">01 / BLOOD</text>
+</svg>
