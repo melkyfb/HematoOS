@@ -22,14 +22,14 @@ if [[ $(git -C "$source_dir" rev-parse HEAD) != "$pin" ]] ||
     exit 1
 fi
 unset BLOOD_TOOLCHAIN BLOOD_DB BLOOD_STD_STORE BLOOD_FS_USER BLOOD_FS_LD_SCRIPT
-unset BLOOD_REBOOT_TEST BLOOD_HEMO_RECOVERY BLOOD_DISK_FORMAT
+unset BLOOD_REBOOT_TEST BLOOD_HEMO_RECOVERY BLOOD_DISK_FORMAT BLOOD_DESKTOP_TEST
 export BLOOD_JOBS=${BLOOD_JOBS:-2}
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 export BLOOD_FS_COMPILER="$scratch/blood-fs"
 (cd "$source_dir" && blood build --dev blood.drive.main -o "$BLOOD_FS_COMPILER")
 export BLOOD_STD_STORE=0 PATH="$PWD/tools/freestanding:$PATH"
-(cd freestanding/shell && "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$scratch/shell.elf")
+build-shell "$scratch/shell.elf"
 for app in hello answer; do
     (cd "freestanding/$app" && BLOOD_FS_USER=1 "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$scratch/$app.elf")
 done
@@ -57,6 +57,7 @@ for image in boot data; do
 done
 BLOOD_DISK_FORMAT=qcow2 timeout 150s keyboard-test "$scratch/test-boot.qcow2" "$scratch/test-data.qcow2"
 BLOOD_DISK_FORMAT=qcow2 BLOOD_REBOOT_TEST=1 timeout 45s keyboard-test "$scratch/test-boot.qcow2" "$scratch/test-data.qcow2"
+BLOOD_DISK_FORMAT=qcow2 BLOOD_DESKTOP_TEST=1 timeout 45s keyboard-test "$scratch/test-boot.qcow2" "$scratch/test-data.qcow2"
 (cd "$scratch/artifact" && sha256sum -c "$scratch/pristine.sha")
 cp distribution/README.md "$scratch/artifact/README.md"
 cp distribution/run-vm "$scratch/artifact/run-vm"
@@ -70,7 +71,7 @@ cp distribution/run-vm "$scratch/artifact/run-vm"
     llvm-link --version
     qemu-img --version
     qemu-system-x86_64 --version
-    printf 'verification=qcow2-shell-process-fault-hemofs-and-reboot, qcow2-integrity-and-equivalence\n'
+    printf 'verification=qcow2-shell-process-fault-hemofs-reboot-and-desktop, qcow2-integrity-and-equivalence\n'
 } > "$scratch/artifact/BUILD-MANIFEST.txt"
 (cd "$scratch/artifact" && sha256sum hematoos-boot.qcow2 hematoos-data.qcow2 README.md BUILD-MANIFEST.txt run-vm > SHA256SUMS && sha256sum -c SHA256SUMS)
 # mkdir fails atomically if another file or symlink appeared at the destination.

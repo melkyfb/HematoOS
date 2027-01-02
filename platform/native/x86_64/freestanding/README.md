@@ -499,7 +499,7 @@ above. Use fresh output paths for the boot disk and the writable data disk.
 
 ```sh
 export PATH="$PWD/tools/freestanding:$PATH"
-(cd freestanding/shell && "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o ../../shell.elf)
+build-shell shell.elf
 (cd freestanding/hello && BLOOD_FS_USER=1 "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o ../../hello.elf)
 disk shell.elf shell.img
 volume shell-data.img --program hello.elf
@@ -507,6 +507,10 @@ qemu-system-x86_64 -m 64M -boot c -nic none \
   -drive file=shell.img,format=raw,if=ide,index=0 \
   -drive file=shell-data.img,format=raw,if=ide,index=1
 ```
+
+The shell build helper assembles the native packages and the portable
+HemoDesktop package in a private temporary workspace, leaving the native
+workspace and your checkout unchanged. Use it instead of a direct shell build.
 
 Type `help` for commands. Input is limited to 64 characters including the
 command. Use `echo TEXT` or `clear` to try the console. Use `ls` to list

@@ -51,6 +51,11 @@ and the text integrated. After reopening a persistent private directory,
 trial supports only one short text file and eight committed versions; torn
 tail recovery is read-only. FAT32 remains the temporary application volume.
 
+From the idle text shell, type `desktop` to enter the two-window graphical
+checkpoint. F changes the focused window and z-order; Q halts the guest.
+Restart the VM to return to HemoShell. This is a one-way VGA demo with no
+client applications or mouse support in the integrated kernel yet.
+
 ## Build locally
 
 Install Blood 0.0.28 bootstrap, LLVM/Clang 23, GNU binutils, Python 3 and
@@ -65,7 +70,7 @@ platform/native/x86_64/distribution/build-diagnostic ./integration-artifacts
 
 The builder converts the raw boot/data files to standalone QCOW2 and checks
 byte equivalence. It boots independent QCOW2 copies through the shell,
-process fault, HemoFS and cold-reboot tests before packaging the pristine
+process fault, HemoFS, cold-reboot and graphical scanout tests before packaging the pristine
 images, checksum manifest, provenance and launcher. The pristine image
 checksums must remain unchanged across guest testing. The separate native CI
 covers raw images, torn-tail recovery and corruption refusal.

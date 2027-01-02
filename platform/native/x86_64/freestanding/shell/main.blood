@@ -286,9 +286,22 @@ pub fn main() -> u8 {
             let next = split(arg, n)
             // halt
             if op == 1953259880 && end == n { return 72 }
+            // graphical HemoDesktop session; the boot CPU owns the console.
+            if op == 31647743201207652 && end == n {
+                if x86.Atomic.load(170680) != 0 {
+                    text(8244232882456453495)
+                    text(685171)
+                    continue(cwd)
+                }
+                if !shell.desktop.supported() {
+                    text(2886524410556270)
+                    continue(cwd)
+                }
+                return shell.desktop.run()
+            }
             // help
             if op == 1886152040 {
-                // pwd cd ls cat write put mv rm run exec spawn ps fg kill history echo clear halt\n
+                // pwd cd ls cat write put mv rm run exec spawn ps fg kill history echo desktop clear halt\n
                 text(7791337732258953072)
                 text(8248096926774534259)
                 text(2338623230952436841)
@@ -297,7 +310,8 @@ pub fn main() -> u8 {
                 text(2338335916130001264)
                 text(2336361506723096422)
                 text(2340027304416340328)
-                text(7308325286274687845)
+                text(8315162377480332133)
+                text(7308325286291928171)
                 text(753346203292299873)
             // clear
             } else if op == 491260308579 {

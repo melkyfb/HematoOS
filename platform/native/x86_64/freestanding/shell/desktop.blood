@@ -1,0 +1,179 @@
+namespace shell.desktop
+
+/// Initial graphical checkpoint for QEMU standard VGA only. The idle kernel
+/// shell owns the console and the 320x200 indexed aperture. No user graphics
+/// mappings, guest-supplied addresses or physical GPU claim.
+/// Standard QEMU PCI VGA identification: https://www.qemu.org/docs/master/specs/standard-vga.html
+/// Mode timing follows VGA mode 13h register values documented by OSDev:
+/// https://wiki.osdev.org/VGA_Hardware#Sample_Register_Settings
+@overflow(wrap)
+fn reg(port: u16, index: u8, value: u8) needs { x86.Ports } {
+    x86.Ports.out8(port, index)
+    x86.Ports.out8(port + 1, value)
+}
+
+@overflow(wrap)
+fn block(port: u16, first: u8, count: u64, values: u64) needs { x86.Ports } {
+    loop (i: u64 = 0) {
+        if i == count { break }
+        reg(port, first + i.to_u8(), (values >> (i * 8)).to_u8())
+        continue(i + 1)
+    }
+}
+
+fn attribute(index: u8, value: u8) needs { x86.Ports } {
+    x86.Ports.in8(986)
+    x86.Ports.out8(960, index)
+    x86.Ports.out8(960, value)
+}
+
+fn palette(index: u8, red: u8, green: u8, blue: u8) needs { x86.Ports } {
+    x86.Ports.out8(968, index)
+    x86.Ports.out8(969, red >> 2)
+    x86.Ports.out8(969, green >> 2)
+    x86.Ports.out8(969, blue >> 2)
+}
+
+/// Only the documented QEMU standard PCI VGA device in the root bus is
+/// accepted. Refuse the legacy-free display class or disabled I/O/memory.
+/// Restore the PCI configuration address after the bounded read-only scan.
+@overflow(wrap)
+pub fn supported() -> bool needs { x86.Ports } {
+    let previous = x86.Ports.in32(3320)
+    let found = loop (slot: u32 = 0) {
+        if slot == 32 { break false }
+        let address: u32 = 2147483648 | (slot << 11)
+        x86.Ports.out32(3320, address)
+        if x86.Ports.in32(3324) == 286331444 {
+            x86.Ports.out32(3320, address | 8)
+            if (x86.Ports.in32(3324) >> 16) == 768 {
+                x86.Ports.out32(3320, address | 4)
+                if (x86.Ports.in32(3324) & 3) == 3 { break true }
+            }
+        }
+        continue(slot + 1)
+    }
+    x86.Ports.out32(3320, previous)
+    found
+}
+
+/// Disable attribute output, select an indexed chain-4 mode, then initialize
+/// the six colors used by the shared deterministic HemoDesktop renderer.
+@overflow(wrap)
+fn mode() needs { x86.Ports } {
+    x86.Ports.in8(986)
+    x86.Ports.out8(960, 0)
+    reg(964, 0, 1)
+    x86.Ports.out8(962, 99)
+    reg(964, 1, 1)
+    reg(964, 2, 15)
+    reg(964, 3, 0)
+    reg(964, 4, 14)
+    reg(964, 0, 3)
+    // Unlock timing registers before programming; set the documented values.
+    reg(980, 17, 14)
+    reg(980, 3, 130)
+    block(980, 0, 8, 2287688236179410783)
+    block(980, 8, 8, 16640)
+    block(980, 16, 8, 11797625901176262300)
+    reg(980, 24, 255)
+    reg(980, 17, 142)
+    block(974, 0, 5, 0)
+    reg(974, 5, 64)
+    reg(974, 6, 5)
+    reg(974, 7, 15)
+    reg(974, 8, 255)
+    loop (i: u8 = 0) {
+        if i == 16 { break }
+        attribute(i, i)
+        continue(i + 1)
+    }
+    attribute(16, 65)
+    attribute(17, 0)
+    attribute(18, 15)
+    attribute(19, 0)
+    attribute(20, 0)
+    x86.Ports.out8(966, 255)
+    palette(0, 20, 30, 40)
+    palette(1, 220, 225, 235)
+    palette(2, 250, 180, 60)
+    palette(3, 100, 110, 120)
+    palette(4, 160, 40, 70)
+    palette(5, 40, 120, 160)
+    x86.Ports.in8(986)
+    x86.Ports.out8(960, 32)
+}
+
+fn index(color: u64) -> u8 {
+    if color == hemodesktop.framebuffer.rgb(0, 20, 30, 40) { return 0 }
+    if color == hemodesktop.framebuffer.rgb(0, 220, 225, 235) { return 1 }
+    if color == hemodesktop.framebuffer.rgb(0, 250, 180, 60) { return 2 }
+    if color == hemodesktop.framebuffer.rgb(0, 100, 110, 120) { return 3 }
+    if color == hemodesktop.framebuffer.rgb(0, 160, 40, 70) { return 4 }
+    if color == hemodesktop.framebuffer.rgb(0, 40, 120, 160) { return 5 }
+    255
+}
+
+@overflow(wrap)
+fn clear() needs { x86.Mmio } {
+    loop (i: u64 = 0) {
+        if i == 64000 { break }
+        x86.Mmio.write8(655360 + i, 0)
+        continue(i + 1)
+    }
+}
+
+/// Scale the shared 64x48 logical scene by four into a centered 256x192
+/// region. Every address is computed from validated scene coordinates;
+/// check tile readback independently of the external scanout test.
+@overflow(wrap)
+fn tile(x: u64, y: u64, color: u8) -> bool needs { x86.Mmio } {
+    if x >= 64 || y >= 48 || color >= 6 { return false }
+    let start = 655360 + (4 + y * 4) * 320 + 32 + x * 4
+    loop (row: u64 = 0) {
+        if row == 4 { break }
+        loop (column: u64 = 0) {
+            if column == 4 { break }
+            x86.Mmio.write8(start + row * 320 + column, color)
+            continue(column + 1)
+        }
+        continue(row + 1)
+    }
+    x86.Mmio.read8(start + 321) == color
+}
+
+@overflow(wrap)
+fn draw(state: u64) -> bool needs { x86.Mmio } {
+    if !hemodesktop.window.valid(state) { return false }
+    loop (i: u64 = 0) {
+        if i == 3072 { return true }
+        let x = i & 63
+        let y = i >> 6
+        let color = index(hemodesktop.window_render.color(state, x, y, 0))
+        if !tile(x, y, color) { return false }
+        continue(i + 1)
+    }
+}
+
+/// This first graphical session is exclusive and one-way: F changes focus,
+/// Q halts the disposable guest. Restart the VM to return to the text shell.
+/// No background process may be executing at entry. No mouse or client apps
+/// run inside the two bounded windows yet.
+pub fn run() -> u8 needs { x86.Ports, x86.Mmio, x86.Cpu } {
+    mode()
+    clear()
+    let initial = hemodesktop.window.initial()
+    if !draw(initial) { return 73 }
+    x86.Ports.out8(233, 68)
+    loop (state: u64 = initial) {
+        let key = x86.console.key()
+        if key == 113 { return 72 }
+        if key == 102 {
+            let next = hemodesktop.window.cycle_focus(state)
+            if !draw(next) { return 73 }
+            x86.Ports.out8(233, 70)
+            continue(next)
+        }
+        continue(state)
+    }
+}

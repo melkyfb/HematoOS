@@ -83,3 +83,20 @@ networking and defaults to snapshot mode. Explicit private persistent copies
 can be resumed without replacing the original package. This remains a
 legacy BIOS diagnostic guest, not an installer, UEFI image, desktop,
 production security boundary or supported physical hardware target.
+
+## Integrated HemoDesktop graphical checkpoint
+
+The idle BIOS shell can enter the shared HemoDesktop scene through `desktop`.
+The build stages the canonical portable component in a private compiler
+workspace rather than duplicating its window-state logic. The VGA adapter
+programs QEMU's legacy 320x200 indexed mode and draws the two deterministic
+windows in a bounded 256x192 region. It checks tile readback. F cycles focus
+and z-order, and Q halts the guest; restart the VM for the text shell.
+
+The separate keyboard test refuses desktop entry while an unreaped
+background job owns the worker, then uses actual QEMU input and independent
+scanout color samples for both z-orders. Raw and QCOW2 guest paths exercise
+the same implementation. The raw disk hash must not change across the
+session. This is one-way, kernel-owned graphics in the disposable BIOS VM,
+not a general graphics driver, client application isolation, mouse support,
+UEFI integration, or a production desktop.

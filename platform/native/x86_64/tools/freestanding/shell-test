@@ -1,4 +1,4 @@
-(cd freestanding/shell; "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/shell.elf")
+build-shell "$tmp/shell.elf"
 (cd freestanding/hello; BLOOD_FS_USER=1 "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/hello.elf")
 (cd freestanding/answer; BLOOD_FS_USER=1 "$BLOOD_FS_COMPILER" build --offline --target freestanding-x64 -o "$tmp/answer.elf")
 as --64 -o "$tmp/fault.o" "$here/shell-fault.S"
@@ -32,3 +32,8 @@ PY
     BLOOD_HEMO_RECOVERY="$mode" timeout 35s keyboard-test "$tmp/shell.img" "$tmp/hemo-$mode.img"
     sha256sum -c "$tmp/hemo-$mode.sha"
 done
+
+# The graphical session is exclusive and must not alter the data disk.
+sha256sum "$tmp/full.img" > "$tmp/desktop.sha"
+BLOOD_DESKTOP_TEST=1 timeout 45s keyboard-test "$tmp/shell.img" "$tmp/full.img"
+sha256sum -c "$tmp/desktop.sha"
