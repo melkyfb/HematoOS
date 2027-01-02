@@ -25,3 +25,16 @@ before interacting with the shell. The heap probe is a real write/release/
 zero-on-reuse check, not a marker selected through the debug port.
 The firmware path remains BIOS only; UEFI and full kernel W^X remain
 separate work. The shell still uses the temporary FAT32 data volume.
+
+## Bounded standalone boot image
+
+The standalone BIOS kernel can occupy up to 127 sectors (65024 bytes) at
+physical 0x10000, below the 64 KiB EDD transfer boundary. The ordinary
+96-sector profile and the 121-sector split user profile are unchanged.
+Embedded user payloads still require a kernel at most 49152 bytes and a
+user ELF at most 12288 bytes. The bootloader consumes all kernel segments
+before reclaiming the staging buffer. The wide profile clears the old user
+length just like the existing large standalone profile; it never relocates
+a user payload. This is a private diagnostic loader extension, not a new
+public disk format or an unbounded loader. The test relocates real RX bytes
+above the previous 48 KiB boundary and tests both size refusals.
