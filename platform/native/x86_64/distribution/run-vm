@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Launch the disposable BIOS integration image, not a physical drive.
+set -euo pipefail
+artifact=$(cd -- "$(dirname -- "$0")" && pwd -P)
+mode=${1:-}
+verify_artifact() {
+    cd "$artifact"
+    [[ -f SHA256SUMS && ! -L SHA256SUMS ]]
+    sha256sum -c SHA256SUMS
+}
+case "$mode" in
+    "")
+        [[ $# == 0 ]]
+        verify_artifact
+        snapshot=(-snapshot)
+        ;;
+    --persist-dir)
+        [[ $# == 2 ]]
+        # Resolve destination before cd to artifact. mkdir refuses overwrite.
+        destination="$(cd -- "$(dirname -- "$2")" && pwd -P)/$(basename -- "$2")"
+        verify_artifact
+        mkdir -- "$destination"
+        cp -- hematoos-boot.qcow2 hematoos-data.qcow2 "$destination/"
+        printf '%s\n' hematoos-integration-v1 > "$destination/.hematoos-vm"
+        cd -- "$destination"
+        snapshot=()
+        ;;
+    --resume-dir)
+        [[ $# == 2 ]]
+        cd -- "$2"
+        [[ -f .hematoos-vm && ! -L .hematoos-vm && $(cat .hematoos-vm) == hematoos-integration-v1 ]]
+        snapshot=()
+        ;;
+    *)
+        echo "usage: $0 [--persist-dir NEW_DIRECTORY | --resume-dir PRIVATE_DIRECTORY]" >&2
+        exit 2
+        ;;
+esac
+for file in hematoos-boot.qcow2 hematoos-data.qcow2; do
+    [[ -f "$file" && ! -L "$file" ]]
+    qemu-img info --output=json -f qcow2 "$file" | python3 -c '
+import json, sys
+x = json.load(sys.stdin)
+assert x["format"] == "qcow2"
+assert not any(k in x for k in ("backing-filename", "full-backing-filename"))
+assert not x.get("format-specific", {}).get("data", {}).get("data-file")
+'
+done
+exec qemu-system-x86_64 -accel tcg -m 64M -smp 1 -boot c -nic none "${snapshot[@]}" \
+    -drive file=hematoos-boot.qcow2,format=qcow2,if=ide,index=0 \
+    -drive file=hematoos-data.qcow2,format=qcow2,if=ide,index=1
+

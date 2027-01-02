@@ -40,11 +40,15 @@ def screen():
     cells = frame.read_bytes()[::2]
     return [cells[i:i+80].rstrip() for i in range(0, 2000, 80)]
 
+disk_format = os.getenv("BLOOD_DISK_FORMAT", "raw")
+if disk_format not in ("raw", "qcow2"):
+    raise ValueError("unsupported test disk format")
+
 with tempfile.TemporaryDirectory() as tmp:
     log, frame = Path(tmp) / "debug", Path(tmp) / "vga"
     args = ["qemu-system-x86_64", "-accel", "tcg", "-m", "64M", "-nodefaults",
             "-display", "none", "-no-reboot", "-nic", "none", "-boot", "c",
-            "-drive", f"file={sys.argv[1]},format=raw,if=ide,index=0",
+            "-drive", f"file={sys.argv[1]},format={disk_format},if=ide,index=0",
             "-debugcon", f"file:{log}", "-qmp", "stdio"]
     vga = "VGA"
     if os.getenv("QEMU_DATA"):
@@ -53,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
         vga += ",romfile=" + str(bios.with_name("vgabios-stdvga.bin"))
     args += ["-device", vga]
     if len(sys.argv) == 3:
-        args += ["-drive", f"file={sys.argv[2]},format=raw,if=ide,index=1"]
+        args += ["-drive", f"file={sys.argv[2]},format={disk_format},if=ide,index=1"]
     vm = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     try:
         assert "QMP" in json.loads(vm.stdout.readline())
@@ -133,3 +137,4 @@ with tempfile.TemporaryDirectory() as tmp:
     finally:
         vm.terminate()
         vm.wait(timeout=5)
+

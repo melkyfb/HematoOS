@@ -1,14 +1,14 @@
 name: BIOS diagnostic artifact
 on:
   pull_request:
-    paths: ['platform/native/x86_64/distribution/**', '.github/workflows/diagnostic-artifact.yml']
+    paths: ['platform/native/x86_64/distribution/**', 'platform/native/x86_64/freestanding/**', 'platform/native/x86_64/tools/freestanding/**', 'platform/native/x86_64/blood.rev', '.github/workflows/diagnostic-artifact.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   package:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -34,7 +34,8 @@ jobs:
           platform/native/x86_64/distribution/build-diagnostic "$PWD/diagnostic-artifacts"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: hematoos-x86_64-bios-diagnostic
+          name: hematoos-x86_64-integration-alpha
           path: diagnostic-artifacts/
           if-no-files-found: error
           retention-days: 7
+
