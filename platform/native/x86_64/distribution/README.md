@@ -1,49 +1,72 @@
-# HematoOS x86-64 BIOS diagnostic image
+# HematoOS x86-64 integration alpha candidate (BIOS)
 
-This development artifact contains a bootable legacy BIOS Blood shell and a
-separate disposable FAT32 data image with two demo ELF programs, one deliberate
-fault fixture and a private experimental HemoFS text-log extent. It is not a
-production OS, UEFI kernel image, ISO, installer, or stable HemoFS volume.
+Experimental integrated kernel, Blood shell, user programs and a small
+HemoFS text WAL extent in a disposable VM. This is not a release, installer,
+UEFI system, full filesystem or production security boundary.
 
-## Run in a VM
+## Run on Pop!_OS/Linux
 
-Unpack the CI artifact into a private directory. On Pop!_OS/Linux install
-`qemu-system-x86` and `qemu-utils` using the distribution package manager.
-Before launching, verify the downloaded files:
+Download and unpack the CI artifact into a private directory:
+`hematoos-x86_64-bios-diagnostic` (the artifact's build manifest identifies\nthe integration alpha candidate).
 
 ```sh
+sudo apt install qemu-system-x86 qemu-system-gui qemu-utils python3
 sha256sum -c SHA256SUMS
-qemu-system-x86_64 -accel tcg -m 64M -boot c -nic none -snapshot \
-  -drive file=hematoos-boot.qcow2,format=qcow2,if=ide,index=0 \
-  -drive file=hematoos-data.qcow2,format=qcow2,if=ide,index=1
+bash run-vm
 ```
 
-Try `help`, `ls`, `cat`, `run answer`, and `run program` in the console. `run fault` must report `fault 14`; run `run answer` again to confirm the guest is still responsive.
-For the private text-log experiment, try `cd /hemo`, `put NOTE Hello`,
-`ls` and `cat NOTE`. See the freestanding integration notes for limits.
-Snapshot mode discards session changes. To experiment with persistence, copy
-both QCOW2 files into a private working directory and remove `-snapshot`.
-Never substitute a physical drive, mount real files, or attach sensitive data.
-The prototype has no production-grade isolation, Secure Boot, or automatic
-updates. SHA256 verifies integrity against the supplied manifest, not authenticity.
+Keep both packaged QCOW2 files together: the first is the boot disk and the
+second is the FAT32/HemoFS data disk. Default launch disconnects networking, uses one emulated CPU and discards
+writes with QEMU snapshot mode. This is a native guest, not a Linux process.
+To preserve experimental changes, choose a NEW private directory:
+
+```sh
+bash run-vm --persist-dir ./my-hemato-test
+# Close the VM, then boot the same private disk copies again:
+bash run-vm --resume-dir ./my-hemato-test
+```
+
+Never attach physical devices, sensitive files or shared directories.
+The manifest detects corruption relative to the supplied manifest, not
+authenticity. The launcher checks standalone regular QCOW2 files and never
+overwrites a preexisting destination.
+
+Try this smoke sequence in the guest:
+
+```text
+help
+ls
+run answer
+run fault
+run answer
+cd /hemo
+put note integrated
+cat note
+halt
+```
+
+Expected: normal exit 17, isolated page fault 14, normal exit 17 again,
+and the text integrated. After reopening a persistent private directory,
+`cd /hemo` then `cat note` should return that same text. The HemoFS
+trial supports only one short text file and eight committed versions; torn
+tail recovery is read-only. FAT32 remains the temporary application volume.
 
 ## Build locally
 
-From the repository root, with the existing native build prerequisites
-(Blood 0.0.28, LLVM/Clang 23, GNU binutils, Python 3 and QEMU), set
-`BLOOD_SOURCE` to the clean fork checkout at `platform/native/x86_64/blood.rev`.
-Run:
+Install Blood 0.0.28 bootstrap, LLVM/Clang 23, GNU binutils, Python 3 and
+QEMU; set BLOOD_SOURCE to a clean checkout at the pin in
+platform/native/x86_64/blood.rev. From the repository root:
 
 ```sh
 export PATH="/usr/lib/llvm-23/bin:$PATH"
 export BLOOD_SOURCE=/path/to/blood
-platform/native/x86_64/distribution/build-diagnostic ./diagnostic-artifacts
+platform/native/x86_64/distribution/build-diagnostic ./integration-artifacts
 ```
 
-Choose a destination that does not exist; the script will not overwrite a disk
-or directory. The build tests private raw copies through the existing keyboard
-and cold-reboot regression tests. It converts the untouched raw images to
-standalone QCOW2, checks structural integrity and byte equivalence, and produces
-a provenance manifest and SHA256 checksums. This does not promise bit-for-bit
-reproducibility of the compiler or release signing. The PR CI publishes only a
-short-lived downloadable test artifact, not a release.
+The builder converts the raw boot/data files to standalone QCOW2 and checks
+byte equivalence. It boots independent QCOW2 copies through the shell,
+process fault, HemoFS and cold-reboot tests before packaging the pristine
+images, checksum manifest, provenance and launcher. The pristine image
+checksums must remain unchanged across guest testing. The separate native CI
+covers raw images, torn-tail recovery and corruption refusal.
+

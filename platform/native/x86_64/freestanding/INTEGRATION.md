@@ -68,3 +68,18 @@ No transaction reuse, allocator, B-tree, multi-file namespace, authenticity,
 or general fsck is promised. The new native format is a trial text log, not
 the eventual HemoFS on-disk ABI; the existing portable HemoFS fixture
 remains the reference for metadata intent and tree design.
+
+## Integrated QCOW2 distribution checkpoint
+
+The disposable BIOS artifact contains a kernel boot QCOW2 and a separate
+FAT32/HemoFS data QCOW2. Both must remain standalone and byte-equivalent
+to their original raw disk extents. The builder runs the existing keyboard,
+process-fault and persistence regression using private QCOW2 copies, then
+cold-boots the same copies and checks that both pristine distributable
+images remain unchanged. The raw recovery/fault matrix remains independent.
+
+`run-vm` verifies the package manifest, checks the two image types, disables
+networking and defaults to snapshot mode. Explicit private persistent copies
+can be resumed without replacing the original package. This remains a
+legacy BIOS diagnostic guest, not an installer, UEFI image, desktop,
+production security boundary or supported physical hardware target.
