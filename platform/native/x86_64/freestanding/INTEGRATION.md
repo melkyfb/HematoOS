@@ -28,16 +28,25 @@ separate work. The shell still uses the temporary FAT32 data volume.
 
 ## Bounded standalone boot image
 
-The standalone BIOS kernel can occupy up to 127 sectors (65024 bytes) at
-physical 0x10000, below the 64 KiB EDD transfer boundary. The ordinary
-96-sector profile and the 121-sector split user profile are unchanged.
+The original standalone BIOS profiles read 96 or 127 sectors at physical
+0x10000. A larger standalone shell may now use up to 192 sectors
+(98304 bytes) in three 64-sector transfers: physical 0x10000..0x17fff,
+0x18000..0x1ffff and 0x20000..0x27fff. Each transfer stays inside its
+physical 64 KiB DMA window and below the EDD count limit. The staging area
+ends before the FAT scratch at 0x28000, is disjoint from the E820 map and
+boot stack, and contains no ELF load destination (2–4 MiB). The builder
+still validates the two segments and file bounds before packaging.
+The loader checks each EDD result and transfer count before continuing.
+The tight EDU profile remains capped at 65024 bytes; the ordinary
+96-sector and 121-sector split-user profiles are unchanged.
 Embedded user payloads still require a kernel at most 49152 bytes and a
 user ELF at most 12288 bytes. The bootloader consumes all kernel segments
 before reclaiming the staging buffer. The wide profile clears the old user
 length just like the existing large standalone profile; it never relocates
 a user payload. This is a private diagnostic loader extension, not a new
 public disk format or an unbounded loader. The test relocates real RX bytes
-above the previous 48 KiB boundary and tests both size refusals.
+above the previous 48 KiB boundary and to the last bytes of the third
+transfer, and tests standalone, EDU and split size refusals.
 
 ## Process isolation checkpoint
 
@@ -100,3 +109,24 @@ the same implementation. The raw disk hash must not change across the
 session. This is one-way, kernel-owned graphics in the disposable BIOS VM,
 not a general graphics driver, client application isolation, mouse support,
 UEFI integration, or a production desktop.
+
+## Local HemoGuard proposal boundary checkpoint
+
+The idle kernel shell exposes a single synthetic `guard` task. Its record,
+seal, registry, queue, approval revision and bounded effect word occupy
+0x2a800..0x2a830, disjoint from the text-log scratch and initialized only
+on bootstrap. The private state is volatile; cold boot destroys approval,
+not reconstructs it. A fixed local substitute for a validated Milo proposal
+can only reach PENDING. Only an explicit `guard approve` command binds the
+fixed action and READY revision. Dispatch separately requires the scoped
+grant, approval, exact queue/registry ticket and synthetic lease. It publishes
+RUNNING and consumes the ticket before changing one private RAM word, then
+verifies readback and advances the receipt. Repeated, foreign, revoked or
+unapproved requests are denied. There is no real model or external effect.
+
+A dedicated Ring 3 fixture attempts to read the private broker record and
+must fault 14; an independent process must still run. The keyboard test
+checks the approval boundary, effect and replay refusal, cold boot reset,
+revocation and unchanged disk bytes through the native and packaged paths.
+No production authentication, real clock, durable fencing, agent process,
+network, file action or hosted Milo JSON transport is claimed.

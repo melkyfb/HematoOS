@@ -1,0 +1,124 @@
+namespace shell.broker
+
+/// First integrated HemoGuard/Milo-boundary fixture. One immutable synthetic
+/// draft request, one emulated provider, one explicit console approval.
+/// The serialized idle kernel shell owns 0x2a800..0x2a830, disjoint from
+/// HemoFS scratch. The only effect is a fixed private RAM word. No agent
+/// process, host connection, file/network action or durable grant exists.
+/// All logical time/lease identities are synthetic, not a production clock.
+fn current() -> u64 needs { x86.Mmio } {
+    let record = x86.Mmio.read64(174080)
+    if hemoguard.supervisor.sealed(record, x86.Mmio.read64(174088)) { record } else { 0 }
+}
+
+fn publish(record: u64) -> bool needs { x86.Mmio } {
+    if !hemoguard.supervisor.valid(record) { return false }
+    x86.Mmio.write64(174080, record)
+    x86.Mmio.write64(174088, hemoguard.supervisor.seal(record))
+    current() == record
+}
+
+pub fn init() -> bool needs { x86.Mmio } {
+    x86.Mmio.write64(174096, hemoguard.registry.register(0, 2))
+    x86.Mmio.write64(174104, 0)
+    x86.Mmio.write64(174112, 0)
+    x86.Mmio.write64(174120, 0)
+    let created = hemoguard.supervisor.snapshot(1, 1)
+    let planning = hemoguard.supervisor.transition(created, 1, 2, false, false, false, false)
+    hemoguard.registry.handle(x86.Mmio.read64(174096), 2) != 0 && publish(planning)
+}
+
+pub fn value() -> u64 needs { x86.Mmio } {
+    x86.Mmio.read64(174120)
+}
+
+/// A fixed local stand-in for a validated Milo proposal, not an actual
+/// response from the hosted JSON transport. A foreign provider cannot
+/// replace the current snapshot; a proposal grants no execution rights.
+fn propose(provider: u64) -> u64 needs { x86.Mmio } {
+    let record = current()
+    if record == 0 || value() != 0 { return 0 }
+    let candidate = hemoguard.proposal.pending(record, x86.Mmio.read64(174088),
+        provider, 1, 1, 1, hemoguard.supervisor.revision(record), true)
+    if !hemoguard.proposal.commit_pending(current(), record, candidate) { return 0 }
+    if publish(candidate) { 4 } else { 0 }
+}
+
+/// Only the explicit operator command calls this path. Approval is bound
+/// to the fixed action and the next READY revision, never supplied by Milo.
+fn approve() -> u64 needs { x86.Mmio } {
+    let record = current()
+    if record == 0 || hemoguard.supervisor.state(record) != 4 || value() != 0 ||
+        x86.Mmio.read64(174104) != 0 || x86.Mmio.read64(174112) != 0 { return 0 }
+    let candidate = hemoguard.supervisor.transition(record, hemoguard.supervisor.revision(record),
+        5, false, true, false, false)
+    let queue = hemoguard.ready_queue.enqueue(0, 1, candidate)
+    if candidate == 0 || queue == 0 || current() != record { return 0 }
+    x86.Mmio.write64(174104, queue)
+    x86.Mmio.write64(174112, hemoguard.supervisor.revision(candidate))
+    if publish(candidate) { 5 } else { 0 }
+}
+
+fn revoke() -> u64 needs { x86.Mmio } {
+    let record = current()
+    if record == 0 || hemoguard.supervisor.state(record) != 5 || value() != 0 { return 0 }
+    let queue = x86.Mmio.read64(174104)
+    let ticket = hemoguard.ready_queue.ticket(1, record)
+    if ticket == 0 || hemoguard.ready_queue.head(queue) != ticket { return 0 }
+    let cancelled = hemoguard.supervisor.transition(record, hemoguard.supervisor.revision(record),
+        12, false, false, false, false)
+    if cancelled == 0 || current() != record { return 0 }
+    x86.Mmio.write64(174112, 0)
+    x86.Mmio.write64(174104, hemoguard.ready_queue.cancel(queue, ticket))
+    if publish(cancelled) { 12 } else { 0 }
+}
+
+/// Dispatch checks the exact current queue head, registry ticket, immutable
+/// scoped grant, explicit approval revision and logical lease. Publish the
+/// RUNNING successor and consume its ticket before performing the private
+/// RAM write. Any uncertainty remains blocked rather than retrying.
+fn run() -> u64 needs { x86.Mmio } {
+    let record = current()
+    if record == 0 || hemoguard.supervisor.state(record) != 5 || value() != 0 { return 0 }
+    let rev = hemoguard.supervisor.revision(record)
+    let approved = x86.Mmio.read64(174112)
+    let permit = hemoguard.authority.approval_matches(1, 1, rev, 1, 1, approved, 2, 1, false)
+    let route = hemoguard.routes.allowed(1, 1, 2, 1, 1, 2, 1, 2,
+        1, 1, 2, 2, 1, 1, 1, 1, permit)
+    let queue = x86.Mmio.read64(174104)
+    let registry = x86.Mmio.read64(174096)
+    let handle = hemoguard.registry.handle(registry, 2)
+    let ticket = hemoguard.ready_queue.ticket(1, record)
+    let running = hemoguard.ready_queue.begin(queue, 1, record, x86.Mmio.read64(174088),
+        registry, handle, 2, 2, route, 1, 1, 1, 1, 2, 1)
+    if running == 0 || ticket == 0 || current() != record { return 0 }
+    if !publish(running) { return 0 }
+    x86.Mmio.write64(174104, hemoguard.ready_queue.consume(queue, ticket))
+    x86.Mmio.write64(174112, 0)
+    x86.Mmio.write64(174120, 7)
+    let verifying = hemoguard.receipt.advance(running, x86.Mmio.read64(174088),
+        hemoguard.supervisor.revision(running), 1, 1, 1, 1, 1, 1, 2, 1, value() == 7, false)
+    if verifying == 0 || !publish(verifying) {
+        if publish(hemoguard.supervisor.restart(running, true)) { return 9 }
+        return 0
+    }
+    let done = hemoguard.receipt.advance(verifying, x86.Mmio.read64(174088),
+        hemoguard.supervisor.revision(verifying), 1, 1, 1, 1, 1, 1, 2, 1, value() == 7, true)
+    if done == 0 || !publish(done) {
+        if publish(hemoguard.supervisor.restart(verifying, true)) { return 9 }
+        return 0
+    }
+    8
+}
+
+pub fn command(selector: u64) -> u64 needs { x86.Mmio } {
+    if selector == 0 || selector == 126948300911731 {
+        return hemoguard.supervisor.state(current())
+    }
+    if selector == 28555895112692336 { return propose(1) }
+    if selector == 31075949809397606 { return propose(2) }
+    if selector == 28559193681195105 { return approve() }
+    if selector == 7239026 { return run() }
+    if selector == 111512105936242 { return revoke() }
+    0
+}

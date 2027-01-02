@@ -1,4 +1,4 @@
-# Standalone kernel: 96 or 127 sectors; split user profile: 121 sectors.
+# Standalone kernel: 96, 127, or 3 x 64 sectors; split user profile: 121 sectors.
 .code16
 .global _start
 _start:
@@ -8,10 +8,32 @@ _start:
     mov $0x7c00, %sp
     mov %ax, %ds
     sti
+.ifdef BLOOD_EXTENDED
+    # Three 32 KiB chunks occupy [0x10000, 0x28000). Each is inside
+    # a physical 64 KiB DMA window, strictly below the EDD 127-sector
+    # cap. The boot stack, E820 map and ELF destinations are disjoint.
+    mov $3, %cx
+read_chunk:
+    push %cx
+    push %dx
+    movw $64, packet+2
+    mov $packet, %si
+    mov $0x42, %ah
+    int $0x13
+    pop %dx
+    pop %cx
+    jc fail
+    cmpw $64, packet+2
+    jne fail
+    addw $0x800, packet+6
+    addl $64, packet+8
+    loop read_chunk
+.else
     mov $packet, %si
     mov $0x42, %ah
     int $0x13
     jc fail
+.endif
     # Publish a complete map only. 64 aligned 24-byte records at 0x5008.
     xor %ebx, %ebx
     mov %bx, %es
@@ -63,11 +85,15 @@ packet:
     # 121 sectors (60.5 KiB) stay within the 64 KiB BIOS DMA window.
     .word 121, 0, 0x1000
 .else
+.ifdef BLOOD_EXTENDED
+    .word 64, 0, 0x1000
+.else
 .ifdef BLOOD_WIDE
     # 127 sectors (65024 bytes) stop before the 64 KiB DMA boundary.
     .word 127, 0, 0x1000
 .else
     .word 96, 0, 0x1000
+.endif
 .endif
 .endif
     .quad 1
@@ -181,7 +207,7 @@ paging:
 .code64
 long_mode:
 .ifdef BLOOD_LARGE
-    # Standalone kernels may fill the 96- or 127-sector staging area.
+    # Standalone kernels may fill the selected bounded staging area.
     # After copying both segments, clear the embedded user length.
     movq $0, 0x18ff8
 .endif

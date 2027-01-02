@@ -85,7 +85,19 @@ with tempfile.TemporaryDirectory() as tmp:
     try:
         assert "QMP" in json.loads(vm.stdout.readline())
         command("qmp_capabilities")
-        if os.getenv("BLOOD_DESKTOP_TEST"):
+        if os.getenv("BLOOD_GUARD_REVOKE_TEST"):
+            expect(b"help\n> ")
+            for line, output in [
+                ("guard status", b"planning"), ("guard propose", b"pending"),
+                ("guard approve", b"ready"), ("guard revoke", b"cancelled"),
+                ("guard run", b"denied"), ("guard value", b"value 0"),
+            ]:
+                type_line(line)
+                expect(output + b"\n> ")
+            type_line("halt")
+            expect(b"halt\nH")
+            print("PASS: revoked synthetic task has no private RAM effect")
+        elif os.getenv("BLOOD_DESKTOP_TEST"):
             expect(b"help\n> ")
             assert log.read_bytes().startswith(b"Kernel ready\n"), log.read_bytes()
             type_line("bg answer")
@@ -134,12 +146,19 @@ with tempfile.TemporaryDirectory() as tmp:
             expect(b"cd /hemo\n> ")
             type_line("cat note")
             expect(b"persisted\n> ")
+            type_line("guard status")
+            expect(b"planning\n> ")
+            type_line("guard value")
+            expect(b"value 0\n> ")
+            type_line("guard run")
+            expect(b"denied\n> ")
             print("PASS: persisted FAT32 subdirectory and HemoFS journal after reboot")
+            print("PASS: cold boot does not restore volatile HemoGuard approval or effect")
         elif len(sys.argv) == 3:
             expect(b"help\n> ")
             assert log.read_bytes().startswith(b"Kernel ready\n"), log.read_bytes()
             for line, output in [
-                ("help", b"clear halt"), ("ls", b"NOTE.TXT\nPROGRAM.ELF\nANSWER.ELF\nFAULT.ELF"),
+                ("help", b"clear halt"), ("ls", b"NOTE.TXT\nPROGRAM.ELF\nANSWER.ELF\nFAULT.ELF\nGUARD.ELF"),
                 ("cat", b"new"), ("write hello", b"saved"), ("cat", b"hello"),
                 ("run", b"exit 42"), ("run answer", b"exit 17"),
                 ("run absent", b"run error"), ("run program", b"exit 42"), ("cat", b"Hello"), ("bad", b"unknown"),
@@ -158,6 +177,14 @@ with tempfile.TemporaryDirectory() as tmp:
                 ("spawn answer", b"pid 16"), ("run fault", b"fault 14"),
                 ("fg 16", b"exit 17"), ("bg fault", b"job 18"),
                 ("wait", b"fault 14"), ("run answer", b"exit 17"),
+                ("run guard", b"fault 14"), ("run answer", b"exit 17"),
+                ("guard status", b"planning"), ("guard value", b"value 0"),
+                ("guard foreign", b"denied"), ("guard propose", b"pending"),
+                ("guard propose", b"denied"), ("guard run", b"denied"),
+                ("guard value", b"value 0"), ("guard approve", b"ready"),
+                ("guard run", b"done"), ("guard value", b"value 7"),
+                ("guard run", b"denied"), ("guard status", b"done"),
+                ("guard value", b"value 7"),
                 ("mkdir docs", b"created"), ("mkdir docs", b"mkdir error"),
                 ("cd docs", b"cd docs"), ("pwd", b"/disk/DOCS"),
                 ("put todo persist", b"saved"), ("cd ..", b"cd .."),
@@ -174,6 +201,7 @@ with tempfile.TemporaryDirectory() as tmp:
             type_line("halt")
             expect(b"halt\nH")
             print("PASS: Blood shell, history, FAT32, ready queue, stale PID and named execution")
+            print("PASS: private HemoGuard state isolated, proposal denial, explicit approval, one effect and replay refusal")
         else:
             expect(b">")
             type_line("Ax\bb")

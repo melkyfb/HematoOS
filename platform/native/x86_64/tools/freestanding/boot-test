@@ -85,12 +85,32 @@ bios_boot "$tmp/wide-kernel.elf" C wide-kernel
 if ./disk --user "$tmp/max-user" "$tmp/wide-kernel.elf" "$tmp/too-wide-user.img" 2>"$tmp/error"; then exit 1; fi
 grep -q '49152 bytes' "$tmp/error"
 test ! -e "$tmp/too-wide-user.img"
-cp "$tmp/wide-kernel.elf" "$tmp/overflow-kernel.elf"
-truncate -s 65025 "$tmp/overflow-kernel.elf"
-if ./disk "$tmp/overflow-kernel.elf" "$tmp/too-wide.img" 2>"$tmp/error"; then exit 1; fi
+# Standalone extended profile: execute the RX bytes at the very end of
+# the third 32 KiB transfer. The original location stays zeroed.
+python3 - "$tmp/wide-kernel.elf" "$tmp/extended-kernel.elf" <<'PY_EXTENDED'
+import pathlib, struct, sys
+data = bytearray(pathlib.Path(sys.argv[1]).read_bytes())
+phoff = struct.unpack_from("<Q", data, 32)[0]
+old, length = struct.unpack_from("<Q", data, phoff+8)[0], struct.unpack_from("<Q", data, phoff+32)[0]
+assert 0 < length <= 32768
+code = data[old:old+length]
+data[old:old+length] = bytes(length)
+data.extend(bytes(98304 - len(data)))
+data[-length:] = code
+struct.pack_into("<Q", data, phoff+8, 98304-length)
+pathlib.Path(sys.argv[2]).write_bytes(data)
+PY_EXTENDED
+bios_boot "$tmp/extended-kernel.elf" C extended-kernel
+# The extended loader is not used in the tight EDU boot sector.
+if ./disk --edu "$tmp/extended-kernel.elf" "$tmp/too-wide-edu.img" 2>"$tmp/error"; then exit 1; fi
 grep -q '65024 bytes' "$tmp/error"
+test ! -e "$tmp/too-wide-edu.img"
+cp "$tmp/extended-kernel.elf" "$tmp/overflow-kernel.elf"
+truncate -s 98305 "$tmp/overflow-kernel.elf"
+if ./disk "$tmp/overflow-kernel.elf" "$tmp/too-wide.img" 2>"$tmp/error"; then exit 1; fi
+grep -q '98304 bytes' "$tmp/error"
 test ! -e "$tmp/too-wide.img"
-echo 'PASS: wide standalone BIOS read and unchanged split limits'
+echo 'PASS: extended standalone BIOS read and unchanged EDU/split limits'
 sed 's/0x200000/0x280000/' kernel.ld > "$tmp/relocated.ld"
 ./build "$src" "$tmp/moved" "$tmp/relocated.ld"
 bios_boot "$tmp/moved" B

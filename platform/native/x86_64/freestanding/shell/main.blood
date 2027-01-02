@@ -263,6 +263,7 @@ pub fn main() -> u8 {
         }
         let boot = x86.kernel.boot()
         if boot != 0 { return boot }
+        if !shell.broker.init() { return 71 }
         x86.console.clear()
         // Kernel ready\n
         text(8223692102479013195)
@@ -286,6 +287,42 @@ pub fn main() -> u8 {
             let next = split(arg, n)
             // halt
             if op == 1953259880 && end == n { return 72 }
+            // bounded local HemoGuard proposal and approval fixture.
+            if op == 431415719271 {
+                if x86.Atomic.load(170680) != 0 {
+                    text(8244232882456453495)
+                    text(685171)
+                    continue(cwd)
+                }
+                if end != n && (rest == 0 || next != n) {
+                    text(2925136490423652)
+                    continue(cwd)
+                }
+                if rest == 435761734006 {
+                    text(35620133822838)
+                    number(shell.broker.value())
+                    continue(cwd)
+                }
+                let result = shell.broker.command(rest)
+                if result == 2 {
+                    text(7453010356363947120)
+                    text(10)
+                } else if result == 4 {
+                    text(749689261916054896)
+                } else if result == 5 {
+                    text(11516491425138)
+                } else if result == 8 {
+                    text(44651409252)
+                } else if result == 9 {
+                    text(751669508295061109)
+                } else if result == 12 {
+                    text(7308335478031147363)
+                    text(2660)
+                } else {
+                    text(2925136490423652)
+                }
+                continue(cwd)
+            }
             // graphical HemoDesktop session; the boot CPU owns the console.
             if op == 31647743201207652 && end == n {
                 if x86.Atomic.load(170680) != 0 {
@@ -301,7 +338,7 @@ pub fn main() -> u8 {
             }
             // help
             if op == 1886152040 {
-                // pwd cd ls cat write put mv rm run exec spawn ps fg kill history echo desktop clear halt\n
+                // pwd cd ls cat write put mv rm run exec spawn ps fg kill history echo guard desktop clear halt\n
                 text(7791337732258953072)
                 text(8248096926774534259)
                 text(2338623230952436841)
@@ -310,9 +347,10 @@ pub fn main() -> u8 {
                 text(2338335916130001264)
                 text(2336361506723096422)
                 text(2340027304416340328)
-                text(8315162377480332133)
-                text(7308325286291928171)
-                text(753346203292299873)
+                text(7022632582959883109)
+                text(8388925610216416370)
+                text(8241980309258661999)
+                text(11495150807072)
             // clear
             } else if op == 491260308579 {
                 x86.console.clear()

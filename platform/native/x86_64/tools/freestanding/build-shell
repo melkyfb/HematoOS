@@ -18,12 +18,14 @@ for package in std core x86 shell; do
     mkdir "$scratch/$package"
     cp -- "$native/freestanding/$package/"*.blood "$scratch/$package/"
 done
-mkdir "$scratch/hemodesktop"
-for file in "$repo/components/hemodesktop/"*.blood; do
-    case "$file" in *_tests.blood) continue ;; esac
-    cp -- "$file" "$scratch/hemodesktop/"
+for component in hemodesktop hemoguard; do
+    mkdir "$scratch/$component"
+    for file in "$repo/components/$component/"*.blood; do
+        case "$file" in *_tests.blood) continue ;; esac
+        cp -- "$file" "$scratch/$component/"
+    done
 done
-printf '%s\n' 'Workspace { members: ["std", "core", "x86", "shell", "hemodesktop"] }' > "$scratch/workspace.blood"
+printf '%s\n' 'Workspace { members: ["std", "core", "x86", "shell", "hemodesktop", "hemoguard"] }' > "$scratch/workspace.blood"
 (
     cd "$scratch/shell"
     "$compiler" check

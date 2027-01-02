@@ -509,7 +509,7 @@ qemu-system-x86_64 -m 64M -boot c -nic none \
 ```
 
 The shell build helper assembles the native packages and the portable
-HemoDesktop package in a private temporary workspace, leaving the native
+HemoDesktop and HemoGuard packages in a private temporary workspace, leaving the native
 workspace and your checkout unchanged. Use it instead of a direct shell build.
 
 Type `help` for commands. Input is limited to 64 characters including the
@@ -563,7 +563,7 @@ These commands do not establish preemption in the interactive shell.
 ### Foreground process manager
 
 Without an embedded program the BIOS loader can stage a kernel of up to
-65024 bytes (standalone BIOS, one 127-sector EDD transfer). The embedded-user loader retains the original 49152-byte kernel limit. The shell uses the remaining low memory for a VFS cache
+98304 bytes (standalone BIOS, three 64-sector EDD transfers, with existing smaller profiles preserved). The EDU profile retains its 65024-byte limit and the embedded-user loader retains the original 49152-byte kernel limit. The shell uses the remaining low memory for a VFS cache
 (nodes at 0x30000 and data at 0x100000 through 0x10ffff) and two user RX snapshots at 0x35000 and
 0x36000. A pending process owns its page tables, stack, writable data and
 code snapshot. A later ELF load cannot change its entry page.
