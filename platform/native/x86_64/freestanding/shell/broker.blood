@@ -6,7 +6,6 @@ namespace shell.broker
 /// HemoFS scratch. The only effect is a fixed private RAM word. No agent
 /// process, host connection, file/network action or durable grant exists.
 /// All logical time/lease identities are synthetic, not a production clock.
-
 fn current() -> u64 needs { x86.Mmio } {
     let record = x86.Mmio.read64(174080)
     if hemoguard.supervisor.sealed(record, x86.Mmio.read64(174088)) { record } else { 0 }
