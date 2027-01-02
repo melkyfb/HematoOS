@@ -19,6 +19,7 @@ Status: **v0.2 proposal baseline**. Vision and naming decisions reflect the defi
 
 | ADR-30 | [Bounded wide standalone BIOS staging](30-bios-wide-standalone-kernel.md) | Proposed | 127-sector standalone read; embedded-user limits unchanged |
 | ADR-31 | [Private native HemoFS text-log experiment](31-native-hemofs-text-log.md) | Proposed | Bounded append-only persistence and fail-closed recovery, not a stable format |
+| ADR-32 | [Integrated BIOS HemoDesktop graphics checkpoint](32-bios-desktop-checkpoint.md) | Proposed | Exclusive VGA session, canonical shared renderer, real scanout tests |
 
 Each implemented ADR should have its own document with context, options considered, decision, impact, requirements, threat model, tests, evidence, owners, date, and reversal condition. Do not change a frozen contract without an additional ADR.
 

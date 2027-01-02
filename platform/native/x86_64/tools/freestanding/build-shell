@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Assemble the canonical integrated shell from the native and portable sources.
+# Never generate files in the developer's checkout.
+set -euo pipefail
+if [[ $# != 1 || -e "$1" || -L "$1" || "$1" == */ ]]; then
+    echo "usage: $0 NEW_SHELL_ELF" >&2
+    exit 2
+fi
+: "${BLOOD_FS_COMPILER:?set BLOOD_FS_COMPILER to the pinned freestanding compiler}"
+compiler=$(realpath -- "$BLOOD_FS_COMPILER")
+[[ -x "$compiler" ]]
+output="$(cd -- "$(dirname -- "$1")" && pwd -P)/$(basename -- "$1")"
+native=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+repo=$(cd -- "$native/../../.." && pwd -P)
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+for package in std core x86 shell; do
+    mkdir "$scratch/$package"
+    cp -- "$native/freestanding/$package/"*.blood "$scratch/$package/"
+done
+mkdir "$scratch/hemodesktop"
+for file in "$repo/components/hemodesktop/"*.blood; do
+    case "$file" in *_tests.blood) continue ;; esac
+    cp -- "$file" "$scratch/hemodesktop/"
+done
+printf '%s\n' 'Workspace { members: ["std", "core", "x86", "shell", "hemodesktop"] }' > "$scratch/workspace.blood"
+(
+    cd "$scratch/shell"
+    "$compiler" check
+    "$compiler" lint
+    "$compiler" build --offline --target freestanding-x64 -o "$scratch/shell.elf"
+)
+[[ -s "$scratch/shell.elf" ]]
+(set -o noclobber; cat "$scratch/shell.elf" > "$output")
