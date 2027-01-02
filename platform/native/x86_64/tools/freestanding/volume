@@ -7,6 +7,7 @@ from struct import pack_into
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output", type=Path)
 parser.add_argument("--program", type=Path)
+parser.add_argument("--hemo", action="store_true", help="append a private HemoFS text journal extent")
 parser.add_argument("--elf", metavar="NAME=PATH", action="append", default=[])
 args = parser.parse_args()
 programs = {}
@@ -55,7 +56,10 @@ pack_into("<I", info, 0, 0x41615252)
 pack_into("<III", info, 484, 0x61417272, 131072-2080-2-len(blocks), 5 if blocks else 4)
 pack_into("<I", info, 508, 0xaa550000)
 with args.output.open("xb") as out:
-    out.truncate(131072 * 512)
+    out.truncate((131089 if args.hemo else 131072) * 512)
+    if args.hemo:
+        out.seek(131072 * 512)
+        out.write(b"HEMOLOG1" + (1).to_bytes(8, "little") + (8).to_bytes(8, "little"))
     for sector, data in [(0, boot), (1, info), (6, boot), (7, info),
                          (32, fat), (1056, fat), (2080, root), (2081, note)]:
         out.seek(sector * 512)

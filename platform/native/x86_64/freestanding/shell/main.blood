@@ -310,7 +310,9 @@ pub fn main() -> u8 {
                 show(168448 + arg, n - arg)
             // pwd
             } else if op == 6584176 {
-                if cwd > 2 {
+                if cwd == 3 {
+                    text(11473693009967)
+                } else if cwd > 3 {
                     // /disk/
                     text(52138544292911)
                     short_name(cwd)
@@ -327,13 +329,19 @@ pub fn main() -> u8 {
                 }
             // cd
             } else if op == 25699 {
-                if cwd > 2 && rest == 11822 { continue(1) }
+                if cwd > 3 && rest == 11822 { continue(1) }
                 // /, ..
                 if rest == 47 || rest == 11822 { continue(0) }
                 // /disk, disk
                 if rest == 461497787439 || (cwd == 0 && rest == 1802725732) { continue(1) }
                 // /rom, rom
                 if rest == 1836020271 || (cwd == 0 && rest == 7171954) { continue(2) }
+                if rest == 478576732207 || (cwd == 0 && rest == 1869440360) {
+                    if x86.Atomic.load(170680) == 0 && shell.hemofs.scan() != 255 { continue(3) }
+                    text(8243030377413046125)
+                    text(175271794)
+                    continue(cwd)
+                }
                 if cwd == 1 && x86.Atomic.load(170680) == 0 {
                     let child = basename(arg, n)
                     if x86.fat.mount() && x86.fat.enter(child) { continue(child) }
@@ -343,9 +351,9 @@ pub fn main() -> u8 {
                 text(10)
             // ls
             } else if cwd == 0 && op == 29548 {
-                // disk rom\n
+                // disk rom hemo\n
                 text(7885646956116273508)
-                text(10)
+                text(11473693009952)
             // ls
             } else if cwd == 2 && op == 29548 {
                 // id\n
@@ -409,6 +417,36 @@ pub fn main() -> u8 {
                 // wait first\n
                 text(8244232882456453495)
                 text(685171)
+            } else if cwd == 3 {
+                if op == 29548 {
+                    let state = shell.hemofs.scan()
+                    if state == 255 {
+                        text(8246765057466262898)
+                        text(684655)
+                    } else if shell.hemofs.present(state) {
+                        short_name(x86.Mmio.read64(173584))
+                        x86.console.put(10)
+                    } else {
+                        text(11516760845669)
+                    }
+                } else if op == 7627107 {
+                    let state = shell.hemofs.scan()
+                    if shell.hemofs.present(state) && basename(arg, n) == x86.Mmio.read64(173584) {
+                        show(173600, x86.Mmio.read64(173592))
+                    } else {
+                        text(8246765057466262898)
+                        text(684655)
+                    }
+                } else if op == 7632240 {
+                    if next + 1 < n && shell.hemofs.put(basename(arg, next), 168448 + next + 1, n - next - 1) {
+                        text(11426315264371)
+                    } else {
+                        text(8243030313088414327)
+                        text(175271794)
+                    }
+                } else {
+                    text(751669508295061109)
+                }
             } else if cwd == 0 || cwd == 2 {
                 // unknown\n
                 text(751669508295061109)

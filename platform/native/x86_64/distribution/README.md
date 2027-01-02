@@ -1,8 +1,9 @@
 # HematoOS x86-64 BIOS diagnostic image
 
 This development artifact contains a bootable legacy BIOS Blood shell and a
-separate disposable FAT32 data image with two demo ELF programs and one deliberate fault fixture. It is not a
-production OS, UEFI kernel image, ISO, installer, or HemoFS volume.
+separate disposable FAT32 data image with two demo ELF programs, one deliberate
+fault fixture and a private experimental HemoFS text-log extent. It is not a
+production OS, UEFI kernel image, ISO, installer, or stable HemoFS volume.
 
 ## Run in a VM
 
@@ -18,6 +19,8 @@ qemu-system-x86_64 -accel tcg -m 64M -boot c -nic none -snapshot \
 ```
 
 Try `help`, `ls`, `cat`, `run answer`, and `run program` in the console. `run fault` must report `fault 14`; run `run answer` again to confirm the guest is still responsive.
+For the private text-log experiment, try `cd /hemo`, `put NOTE Hello`,
+`ls` and `cat NOTE`. See the freestanding integration notes for limits.
 Snapshot mode discards session changes. To experiment with persistence, copy
 both QCOW2 files into a private working directory and remove `-snapshot`.
 Never substitute a physical drive, mount real files, or attach sensitive data.
