@@ -38,3 +38,14 @@ length just like the existing large standalone profile; it never relocates
 a user payload. This is a private diagnostic loader extension, not a new
 public disk format or an unbounded loader. The test relocates real RX bytes
 above the previous 48 KiB boundary and tests both size refusals.
+
+## Process isolation checkpoint
+
+The diagnostic distribution also includes a synthetic `FAULT.ELF` test.
+It reads the kernel-only heap virtual address and must receive a page fault.
+The shell reports `fault 14` (not a normal exit) and reaps the process;
+the existing independently prepared answer process must subsequently exit 17.
+The same fault is exercised in a background job, then the shell runs another
+normal program. This proves recovery on this limited BIOS process ABI, not
+arbitrary process preemption or production isolation. The fixture contains
+only a deliberate fault and is assembled with the existing user linker script.
