@@ -21,6 +21,7 @@ Status: **v0.2 proposal baseline**. Vision and naming decisions reflect the defi
 | ADR-31 | [Private native HemoFS text-log experiment](31-native-hemofs-text-log.md) | Proposed | Bounded append-only persistence and fail-closed recovery, not a stable format |
 | ADR-32 | [Integrated BIOS HemoDesktop graphics checkpoint](32-bios-desktop-checkpoint.md) | Proposed | Exclusive VGA session, canonical shared renderer, real scanout tests |
 | ADR-33 | [Volatile native HemoGuard proposal boundary](33-native-hemoguard-proposal.md) | Proposed | One synthetic immutable action, explicit approval, private RAM effect, no real agent |
+| ADR-34 | [Live pointer and window controls in the BIOS desktop](34-bios-desktop-pointer.md) | Proposed | Shared PS/2 controller, cursor, drag, focus, minimize/restore and scanout checks |
 
 Each implemented ADR should have its own document with context, options considered, decision, impact, requirements, threat model, tests, evidence, owners, date, and reversal condition. Do not change a frozen contract without an additional ADR.
 
