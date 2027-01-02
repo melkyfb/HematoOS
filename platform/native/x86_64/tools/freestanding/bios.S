@@ -1,4 +1,4 @@
-# Test disk: 96 kernel sectors; with a user ELF, 25 additional sectors.
+# Standalone kernel: 96 or 127 sectors; split user profile: 121 sectors.
 .code16
 .global _start
 _start:
@@ -63,7 +63,12 @@ packet:
     # 121 sectors (60.5 KiB) stay within the 64 KiB BIOS DMA window.
     .word 121, 0, 0x1000
 .else
+.ifdef BLOOD_WIDE
+    # 127 sectors (65024 bytes) stop before the 64 KiB DMA boundary.
+    .word 127, 0, 0x1000
+.else
     .word 96, 0, 0x1000
+.endif
 .endif
     .quad 1
 gdt:
@@ -176,7 +181,7 @@ paging:
 .code64
 long_mode:
 .ifdef BLOOD_LARGE
-    # Standalone kernels may fill the entire 96-sector staging area.
+    # Standalone kernels may fill the 96- or 127-sector staging area.
     # After copying both segments, clear the embedded user length.
     movq $0, 0x18ff8
 .endif

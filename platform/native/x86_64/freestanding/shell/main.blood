@@ -137,7 +137,7 @@ priv fn report_result(code: u64) needs { x86.Mmio, x86.Ports } {
     if fault_status(code) {
         // Fault vector, not a normal exit status.
         text(35684407927142)
-        number(code - 512)
+        number(if code == 512 { 0 } else if code == 518 { 6 } else if code == 525 { 13 } else { 14 })
     } else if code > 255 {
         text(8030606864216388978)
         text(2674)

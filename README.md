@@ -1,5 +1,13 @@
 # HematoOS
 
+![HematoOS — The computer manages resources. People manage their goals.](docs/assets/readme-banner.svg)
+
+[![Native x86-64 CI](https://github.com/melkyfb/HematoOS/actions/workflows/native-x64.yml/badge.svg?branch=main)](https://github.com/melkyfb/HematoOS/actions/workflows/native-x64.yml)
+[![Portable components CI](https://github.com/melkyfb/HematoOS/actions/workflows/portable-components.yml/badge.svg?branch=main)](https://github.com/melkyfb/HematoOS/actions/workflows/portable-components.yml)
+[![UEFI GOP CI](https://github.com/melkyfb/HematoOS/actions/workflows/uefi-gop.yml/badge.svg?branch=main)](https://github.com/melkyfb/HematoOS/actions/workflows/uefi-gop.yml)
+
+[Prototype](platform/native/x86_64/README.md) · [Native CI and artifacts](https://github.com/melkyfb/HematoOS/actions)
+
 **An operating system native to artificial intelligence agents.**
 
 The computer manages resources. People manage their goals.

@@ -17,6 +17,9 @@ Status: **v0.2 proposal baseline**. Vision and naming decisions reflect the defi
 | ADR-11 | [Contain selected synchronous process faults](11-user-fault-containment.md) | Proposed | Terminate one process instead of the guest for selected Ring 3 exceptions |
 | ADR-12 | [Experimental scalar Blood UEFI application bridge](12-uefi-scalar-bridge.md) | Proposed | OVMF-only PE32+ proof of concept |
 
+| ADR-30 | [Bounded wide standalone BIOS staging](30-bios-wide-standalone-kernel.md) | Proposed | 127-sector standalone read; embedded-user limits unchanged |
+| ADR-31 | [Private native HemoFS text-log experiment](31-native-hemofs-text-log.md) | Proposed | Bounded append-only persistence and fail-closed recovery, not a stable format |
+
 Each implemented ADR should have its own document with context, options considered, decision, impact, requirements, threat model, tests, evidence, owners, date, and reversal condition. Do not change a frozen contract without an additional ADR.
 
 See the [ADR-06 native prototype proposal](06-native-prototype.md).

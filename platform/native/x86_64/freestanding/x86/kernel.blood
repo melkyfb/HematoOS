@@ -29,14 +29,15 @@ pub fn boot() -> u8 needs { x86.Mmio, x86.Ring0, x86.Ports, x86.Atomic } {
 
 /// A real zeroed allocation, write, retirement and reuse on the boot root;
 /// failure must prevent the shell prompt from being published.
+@overflow(wrap)
 fn heap_probe() -> bool needs { x86.Mmio, x86.Ring0 } {
     let address = x86.heap.allocate(32)
-    if address == 0 || x86.Mmio.read64(address) != 0 ||
-        x86.Mmio.read64(address + 24) != 0 { return false }
+    if address != 6291472 || x86.Mmio.read64(address) != 0 ||
+        x86.Mmio.read64(6291496) != 0 { return false }
     x86.Mmio.write64(address, 4242)
     if x86.Mmio.read64(address) != 4242 || !x86.heap.release(address) { return false }
     let reused = x86.heap.allocate(32)
     if reused != address || x86.Mmio.read64(reused) != 0 ||
-        x86.Mmio.read64(reused + 24) != 0 { return false }
+        x86.Mmio.read64(6291496) != 0 { return false }
     x86.heap.release(reused)
 }

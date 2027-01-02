@@ -559,7 +559,7 @@ These commands do not establish preemption in the interactive shell.
 ### Foreground process manager
 
 Without an embedded program the BIOS loader can stage a kernel of up to
-49152 bytes. The shell uses the remaining low memory for a VFS cache
+65024 bytes (standalone BIOS, one 127-sector EDD transfer). The embedded-user loader retains the original 49152-byte kernel limit. The shell uses the remaining low memory for a VFS cache
 (nodes at 0x30000 and data at 0x100000 through 0x10ffff) and two user RX snapshots at 0x35000 and
 0x36000. A pending process owns its page tables, stack, writable data and
 code snapshot. A later ELF load cannot change its entry page.
