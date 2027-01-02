@@ -7,7 +7,7 @@ UEFI system, full filesystem or production security boundary.
 ## Run on Pop!_OS/Linux
 
 Download and unpack the CI artifact into a private directory:
-`hematoos-x86_64-integration-alpha`.
+`hematoos-x86_64-bios-diagnostic` (the artifact's build manifest identifies\nthe integration alpha candidate).
 
 ```sh
 sudo apt install qemu-system-x86 qemu-system-gui qemu-utils python3
