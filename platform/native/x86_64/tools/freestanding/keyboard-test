@@ -46,6 +46,15 @@ def press(key):
         raise RuntimeError(result)
     time.sleep(0.06)
 
+def move(dx, dy):
+    command("input-send-event", events=[
+        {"type": "rel", "data": {"axis": "x", "value": dx}},
+        {"type": "rel", "data": {"axis": "y", "value": dy}}])
+
+def button(down):
+    command("input-send-event", events=[
+        {"type": "btn", "data": {"down": down, "button": "left"}}])
+
 def desktop_pixels(name, samples):
     path = Path(tmp) / (name + ".ppm")
     command("screendump", filename=str(path))
@@ -117,9 +126,45 @@ with tempfile.TemporaryDirectory() as tmp:
             press("f")
             expect(b"DFF")
             desktop_pixels("focus-second", [(26, 14, (40, 120, 160))])
+            desktop_pixels("cursor-initial", [(16, 16, (255, 255, 255))])
+            move(-8, -10)
+            expect(b"DFFP")
+            desktop_pixels("pointer-moved", [(8, 6, (255, 255, 255)), (16, 16, (160, 40, 70))])
+            button(True)
+            expect(b"DFFPP")
+            desktop_pixels("pointer-raised", [(26, 14, (160, 40, 70))])
+            # Keyboard cannot steal a captured title drag or minimize its window.
+            press("f")
+            press("m")
+            assert log.read_bytes().endswith(b"DFFPP"), log.read_bytes()
+            move(16, 8)
+            expect(b"DFFPPP")
+            desktop_pixels("pointer-dragged", [(8, 12, (20, 30, 40)),
+                                               (26, 18, (160, 40, 70)), (24, 14, (255, 255, 255))])
+            button(False)
+            expect(b"DFFPPPP")
+            move(6, -4)
+            expect(b"DFFPPPPP")
+            desktop_pixels("released-motion", [(26, 18, (160, 40, 70)), (30, 10, (255, 255, 255))])
+            button(True)
+            expect(b"DFFPPPPPP")
+            button(False)
+            expect(b"DFFPPPPPPP")
+            move(20, 20)
+            expect(b"DFFPPPPPPPP")
+            desktop_pixels("restacked", [(26, 18, (40, 120, 160)), (50, 30, (255, 255, 255))])
+            press("tab")
+            expect(b"DFFPPPPPPPPF")
+            desktop_pixels("tab-focus", [(26, 18, (160, 40, 70))])
+            press("m")
+            expect(b"DFFPPPPPPPPFF")
+            desktop_pixels("minimized", [(26, 18, (40, 120, 160)), (21, 24, (20, 30, 40))])
+            press("r")
+            expect(b"DFFPPPPPPPPFFF")
+            desktop_pixels("restored", [(26, 18, (40, 120, 160)), (21, 24, (160, 40, 70))])
             press("q")
-            expect(b"DFFH")
-            print("PASS: real VGA graphical desktop, live keyboard focus, worker exclusion and guest halt")
+            expect(b"DFFPPPPPPPPFFFH")
+            print("PASS: real VGA graphical desktop, live PS/2 window drag, release, z-order, keyboard focus, minimize and restore, worker exclusion and guest halt")
         elif os.getenv("BLOOD_HEMO_RECOVERY"):
             expect(b"help\n> ")
             mode = os.environ["BLOOD_HEMO_RECOVERY"]

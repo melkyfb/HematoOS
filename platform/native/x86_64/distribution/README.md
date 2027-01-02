@@ -52,9 +52,11 @@ trial supports only one short text file and eight committed versions; torn
 tail recovery is read-only. FAT32 remains the temporary application volume.
 
 From the idle text shell, type `desktop` to enter the two-window graphical
-checkpoint. F changes the focused window and z-order; Q halts the guest.
-Restart the VM to return to HemoShell. This is a one-way VGA demo with no
-client applications or mouse support in the integrated kernel yet.
+checkpoint. Move the virtual PS/2 mouse, click to focus a window and drag
+its title bar to move it. F or Tab cycles focus and z-order, M minimizes the
+focused window, R restores both, and Q halts the guest. Restart the VM to
+return to HemoShell. This is an exclusive one-way VGA demo with no client
+applications or USB/absolute pointer support.
 
 Before entering the desktop, try the local synthetic HemoGuard flow:
 `guard status`, `guard propose`, `guard run` (denied), `guard approve`,

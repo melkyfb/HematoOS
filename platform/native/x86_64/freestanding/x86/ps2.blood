@@ -1,0 +1,83 @@
+namespace x86.ps2
+
+@overflow(wrap)
+fn input_ready() -> bool needs { x86.Ports, x86.Cpu } {
+    loop (i: u64 = 0) {
+        if i == 1000000 { return false }
+        if (x86.Ports.in8(100) & 2) == 0 { return true }
+        x86.Cpu.pause()
+        continue(i + 1)
+    }
+}
+
+fn command(value: u8) -> bool needs { x86.Ports, x86.Cpu } {
+    if !input_ready() { return false }
+    x86.Ports.out8(100, value)
+    true
+}
+fn data(value: u8) -> bool needs { x86.Ports, x86.Cpu } {
+    if !input_ready() { return false }
+    x86.Ports.out8(96, value)
+    true
+}
+
+/// Return a byte from the selected controller source; 256 means timeout.
+@overflow(wrap)
+fn receive(aux: bool) -> u64 needs { x86.Ports, x86.Cpu } {
+    loop (i: u64 = 0) {
+        if i == 100000000 { return 256 }
+        let status = x86.Ports.in8(100)
+        if (status & 1) != 0 {
+            let value = x86.Ports.in8(96)
+            if (status & 192) == 0 && ((status & 32) != 0) == aux { return value.to_u64() }
+        }
+        x86.Cpu.pause()
+        continue(i + 1)
+    }
+}
+
+fn mouse_command(value: u8) -> bool needs { x86.Ports, x86.Cpu } {
+    command(212) && data(value) && receive(true) == 250
+}
+
+/// Dedicated BIOS/QEMU polling controller. Disable keyboard during setup and both IRQs;
+/// no shared controller or interrupt handler may consume bytes concurrently.
+@overflow(wrap)
+pub fn init() -> bool needs { x86.Ports, x86.Cpu } {
+    if !command(173) || !command(167) { return false }
+    loop (i: u64 = 0) {
+        if (x86.Ports.in8(100) & 1) == 0 { break }
+        if i == 32 { return false }
+        x86.Ports.in8(96)
+        continue(i + 1)
+    }
+    if !command(32) { return false }
+    let config = receive(false)
+    if config > 255 || !command(96) || !data(((config & 220) | 80).to_u8()) || !command(168) { return false }
+    mouse_command(246) && mouse_command(244) && command(174)
+}
+
+/// Read a single controller status and byte. Return 513 for idle, 512
+/// for a damaged byte, or a valid byte with bit 8 indicating auxiliary input.
+/// The desktop owns both sources; never feed a mouse byte to the keyboard.
+pub fn poll() -> u64 needs { x86.Ports, x86.Cpu } {
+    let status = x86.Ports.in8(100)
+    if (status & 1) == 0 {
+        x86.Cpu.pause()
+        return 513
+    }
+    let value = x86.Ports.in8(96).to_u64()
+    if (status & 192) != 0 { return 512 }
+    value | (if (status & 32) != 0 { 256 } else { 0 })
+}
+
+/// Preserve the standalone fixture's bounded blocking interface.
+@overflow(wrap)
+pub fn next_byte() -> u64 needs { x86.Ports, x86.Cpu } {
+    loop (i: u64 = 0) {
+        if i == 100000000 { return 512 }
+        let value = poll()
+        if value != 513 { return value }
+        continue(i + 1)
+    }
+}

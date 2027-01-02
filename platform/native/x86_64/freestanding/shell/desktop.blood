@@ -58,7 +58,7 @@ pub fn supported() -> bool needs { x86.Ports } {
 }
 
 /// Disable attribute output, select an indexed chain-4 mode, then initialize
-/// the six colors used by the shared deterministic HemoDesktop renderer.
+/// the seven colors used by the shared deterministic HemoDesktop renderer.
 @overflow(wrap)
 fn mode() needs { x86.Ports } {
     x86.Ports.in8(986)
@@ -100,6 +100,7 @@ fn mode() needs { x86.Ports } {
     palette(3, 100, 110, 120)
     palette(4, 160, 40, 70)
     palette(5, 40, 120, 160)
+    palette(6, 255, 255, 255)
     x86.Ports.in8(986)
     x86.Ports.out8(960, 32)
 }
@@ -128,7 +129,7 @@ fn clear() needs { x86.Mmio } {
 /// check tile readback independently of the external scanout test.
 @overflow(wrap)
 fn tile(x: u64, y: u64, color: u8) -> bool needs { x86.Mmio } {
-    if x >= 64 || y >= 48 || color >= 6 { return false }
+    if x >= 64 || y >= 48 || color >= 7 { return false }
     let start = 655360 + (4 + y * 4) * 320 + 32 + x * 4
     loop (row: u64 = 0) {
         if row == 4 { break }
@@ -142,38 +143,100 @@ fn tile(x: u64, y: u64, color: u8) -> bool needs { x86.Mmio } {
     x86.Mmio.read8(start + 321) == color
 }
 
+/// The white cursor is drawn in the same bounded tile space as the windows.
+fn pixel(state: u64, mask: u64, px: u64, py: u64, x: u64, y: u64) -> u8 {
+    if x == px && y == py { return 6 }
+    index(hemodesktop.visibility.color(state, mask, x, y, 0))
+}
+
 @overflow(wrap)
-fn draw(state: u64) -> bool needs { x86.Mmio } {
-    if !hemodesktop.window.valid(state) { return false }
+fn draw(state: u64, mask: u64, px: u64, py: u64) -> bool needs { x86.Mmio } {
+    if !hemodesktop.window.valid(state) || mask > 3 || px >= 64 || py >= 48 { return false }
     loop (i: u64 = 0) {
         if i == 3072 { return true }
         let x = i & 63
         let y = i >> 6
-        let color = index(hemodesktop.window_render.color(state, x, y, 0))
-        if !tile(x, y, color) { return false }
+        if !tile(x, y, pixel(state, mask, px, py, x, y)) { return false }
         continue(i + 1)
     }
 }
 
-/// This first graphical session is exclusive and one-way: F changes focus,
-/// Q halts the disposable guest. Restart the VM to return to the text shell.
-/// No background process may be executing at entry. No mouse or client apps
-/// run inside the two bounded windows yet.
+/// Compare trusted logical scene colors, not untrusted aperture contents.
+/// Repaint changed tiles including the old cursor and exposed background.
+@overflow(wrap)
+fn redraw(old: u64, next: u64, old_mask: u64, next_mask: u64,
+    ox: u64, oy: u64, nx: u64, ny: u64) -> bool needs { x86.Mmio } {
+    if !hemodesktop.window.valid(old) || !hemodesktop.window.valid(next) ||
+        old_mask > 3 || next_mask > 3 || ox >= 64 || oy >= 48 || nx >= 64 || ny >= 48 { return false }
+    loop (i: u64 = 0) {
+        if i == 3072 { return true }
+        let x = i & 63
+        let y = i >> 6
+        let before = pixel(old, old_mask, ox, oy, x, y)
+        let after = pixel(next, next_mask, nx, ny, x, y)
+        if before != after && !tile(x, y, after) { return false }
+        continue(i + 1)
+    }
+}
+
+/// Exclusive one-way QEMU graphics. The shared controller owns keyboard
+/// and mouse input; no background process or second input consumer exists.
+/// Source errors stop the session instead of interpreting damaged bytes.
+@overflow(wrap)
 pub fn run() -> u8 needs { x86.Ports, x86.Mmio, x86.Cpu } {
+    if !x86.ps2.init() { return 73 }
     mode()
     clear()
     let initial = hemodesktop.window.initial()
-    if !draw(initial) { return 73 }
+    if !draw(initial, 3, 16, 16) { return 73 }
     x86.Ports.out8(233, 68)
-    loop (state: u64 = initial) {
-        let key = x86.console.key()
-        if key == 113 { return 72 }
-        if key == 102 {
-            let next = hemodesktop.window.cycle_focus(state)
-            if !draw(next) { return 73 }
-            x86.Ports.out8(233, 70)
-            continue(next)
+    loop (scene: u64 = initial, mask: u64 = 3, x: u64 = 16, y: u64 = 16,
+        partial: u64 = 0, stage: u64 = 0, key_state: u64 = 0, f_down: bool = false) {
+        // A partial packet must finish within the bounded controller wait.
+        let input = if stage == 0 { x86.ps2.poll() } else { x86.ps2.next_byte() }
+        if input == 513 { continue(scene, mask, x, y, partial, stage, key_state, f_down) }
+        if input == 512 { return 73 }
+        if input < 256 {
+            // Set 1 shortcuts: extended suffixes are never treated as keys.
+            // F is a legacy alias for Tab with an independent make/break bit.
+            let plain = (key_state >> 3) == 0
+            if plain && input == 16 { return 72 }
+            let decoded = hemodesktop.visibility.key_input(key_state, input)
+            if decoded == 18446744073709551615 { return 73 }
+            let action = if plain && input == 33 && !f_down { 1 } else { decoded >> 6 }
+            let next_f = if plain && input == 33 { true } else if plain && input == 161 { false } else { f_down }
+            let next_mask = hemodesktop.visibility.key_mask(scene, mask, action)
+            if next_mask > 3 { return 73 }
+            let next = if action == 1 || (next_mask != mask && (action == 2 || mask == 0)) {
+                hemodesktop.window.cycle_visible(scene, next_mask)
+            } else { scene }
+            if !hemodesktop.window.valid(next) { return 73 }
+            if next != scene || next_mask != mask {
+                if !redraw(scene, next, mask, next_mask, x, y, x, y) { return 73 }
+                x86.Ports.out8(233, 70)
+            }
+            continue(next, next_mask, x, y, partial, stage, decoded & 63, next_f)
         }
-        continue(state)
+        let byte = input & 255
+        if stage == 0 {
+            if (byte & 8) == 0 { continue(scene, mask, x, y, 0, 0, key_state, f_down) }
+            continue(scene, mask, x, y, byte, 1, key_state, f_down)
+        }
+        if stage == 1 { continue(scene, mask, x, y, partial | (byte << 8), 2, key_state, f_down) }
+        let header = partial & 255
+        let dx = (partial >> 8) & 255
+        // A complete overflow packet is discarded without moving a window.
+        if !hemodesktop.pointer.valid(header, dx, byte) {
+            continue(scene, mask, x, y, 0, 0, key_state, f_down)
+        }
+        let nx = hemodesktop.pointer.axis(x, 64, (header & 16) != 0, dx, false)
+        let ny = hemodesktop.pointer.axis(y, 48, (header & 32) != 0, byte, true)
+        let next = hemodesktop.window.update_visible(scene, mask, nx, ny, hemodesktop.pointer.left(header))
+        if !hemodesktop.window.valid(next) { return 73 }
+        if next != scene || nx != x || ny != y {
+            if !redraw(scene, next, mask, mask, x, y, nx, ny) { return 73 }
+            x86.Ports.out8(233, 80)
+        }
+        continue(next, mask, nx, ny, 0, 0, key_state, f_down)
     }
 }

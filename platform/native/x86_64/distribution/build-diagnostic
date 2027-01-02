@@ -74,7 +74,7 @@ cp distribution/run-vm "$scratch/artifact/run-vm"
     llvm-link --version
     qemu-img --version
     qemu-system-x86_64 --version
-    printf 'verification=qcow2-shell-process-fault-hemofs-reboot-desktop-and-hemoguard, qcow2-integrity-and-equivalence\n'
+    printf 'verification=qcow2-shell-process-fault-hemofs-reboot-desktop-pointer-and-hemoguard, qcow2-integrity-and-equivalence\n'
 } > "$scratch/artifact/BUILD-MANIFEST.txt"
 (cd "$scratch/artifact" && sha256sum hematoos-boot.qcow2 hematoos-data.qcow2 README.md BUILD-MANIFEST.txt run-vm > SHA256SUMS && sha256sum -c SHA256SUMS)
 # mkdir fails atomically if another file or symlink appeared at the destination.
